@@ -1,4 +1,6 @@
 const settings = {
+  // WhatsApp pairing code: exactly 8 letters/numbers
+  pairingCode: process.env.PAIRING_CODE || 'MUZAMMIL',
   packname: '𝑀𝑼𝑍𝜦𝑀𝜤𝐋-𝑿𝑫',
   author: '𝑀𝑼𝑍𝜦𝑀𝜤𝐋-𝑿𝑫',
   botName: "𝑀𝑼𝑍𝜦𝑀𝜤𝐋-𝑿𝑫",

@@ -173,6 +173,7 @@ const soraCommand = require('./commands/sora');
 const { gcstatusCommand, goodCommand, statusSaveCommand } = require('./commands/gcstatus');
 const { addSystemCommand, listSystemCommand } = require('./commands/system');
 const { ghostModeCommand } = require('./commands/ghostmode');
+const { videoToStickerCommand } = require('./commands/videotosticker');
 const { antiVvCommand, handleAntiVv } = require('./commands/antivv');
 const { vvCommand, vvAutoTrigger } = require('./commands/vv'); // 👁️ Mishu-MD view-once system
 const { sosCommand, handleSosAction } = require('./commands/sos');
@@ -394,7 +395,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
         const isAdminCommand = adminCommands.some(cmd => userMessage.startsWith(cmd));
 
         // List of owner commands
-        const ownerCommands = ['.mode', '.botdp', '.botname', '.ownernumber', '.ownername', '.description', '.autostatus', '.antidelete', '.antideleteset', '.antiedit', '.antieditset', '.antivv', '.vv', '.wah', '.getvv', '.viewonce', '.vvkeywords', '.addkeyword', '.removekeyword', '.addsos', '.delsos', '.cleartmp', '.setpp', '.clearsession', '.areact', '.autoreact', '.autotyping', '.autoread', '.pmblocker', '.indicator', '.indicatorset', '.selfchat', '.selfchatset', '.autodlvv', '.autodlvvfor', '.sendto', '.ghostmode'];
+        const ownerCommands = ['.mode', '.botdp', '.botname', '.ownernumber', '.ownername', '.description', '.autostatus', '.autostatusreact', '.antidelete', '.antideleteset', '.antiedit', '.antieditset', '.antivv', '.vv', '.wah', '.getvv', '.viewonce', '.vvkeywords', '.addkeyword', '.removekeyword', '.addsos', '.delsos', '.cleartmp', '.setpp', '.clearsession', '.areact', '.autoreact', '.autotyping', '.autoread', '.pmblocker', '.indicator', '.indicatorset', '.selfchat', '.selfchatset', '.autodlvv', '.autodlvvfor', '.sendto', '.ghostmode'];
         const isOwnerCommand = ownerCommands.some(cmd => new RegExp(`^${cmd}\\b`, 'i').test(rawText));
 
         let isSenderAdmin = false;
@@ -442,6 +443,10 @@ async function handleMessages(sock, messageUpdate, printLog) {
         let commandExecuted = false;
 
         switch (true) {
+            case /^\.(videotosticker|vtosticker)(\s|$)/.test(userMessage):
+                await videoToStickerCommand(sock, chatId, message);
+                commandExecuted = true;
+                break;
             case /^\.animeimg\b/.test(userMessage):
                 await animeImgCommand(sock, chatId, message, userMessage.split(/\s+/).slice(1));
                 commandExecuted = true;
@@ -1260,7 +1265,9 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 await clearSessionCommand(sock, chatId, message);
                 break;
             case userMessage.startsWith('.autostatus'):
-                const autoStatusArgs = userMessage.split(' ').slice(1);
+                const autoStatusArgs = userMessage.split(/\s+/).slice(1);
+                // ".autostatusreact on" is the same as ".autostatus react on"
+                if (/^\.autostatusreact(\s|$)/.test(userMessage)) autoStatusArgs.unshift('react');
                 await autoStatusCommand(sock, chatId, message, autoStatusArgs);
                 break;
             case userMessage.startsWith('.simp'):

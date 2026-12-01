@@ -281,10 +281,8 @@ async function startXeonBotInc(requestedPhoneNumber = '', requestedSessionKey = 
             const mek = chatUpdate.messages[0]
             if (!mek.message) return
             mek.message = (Object.keys(mek.message)[0] === 'ephemeralMessage') ? mek.message.ephemeralMessage.message : mek.message
-            if (mek.key && mek.key.remoteJid === 'status@broadcast') {
-                await getMainHandlers().handleStatus(XeonBotInc, chatUpdate);
-                return;
-            }
+            // Statuses are handled by the dedicated listener below
+            if (mek.key && mek.key.remoteJid === 'status@broadcast') return
             // In private mode, still let the indicator pipeline see incoming
             // DMs so white/blue receipts work even when the bot is otherwise
             // private. Owner commands also need to reach main.js so the owner
@@ -398,7 +396,7 @@ async function startXeonBotInc(requestedPhoneNumber = '', requestedSessionKey = 
         try {
             // WhatsApp needs a short moment after socket creation before pairing.
             await delay(2500)
-            let code = await XeonBotInc.requestPairingCode(pairingPhone)
+            let code = await XeonBotInc.requestPairingCode(pairingPhone, getCustomPairingCode())
             code = code?.match(/.{1,4}/g)?.join("-") || code
             XeonBotInc.__pairingCode = code
             console.log(chalk.black(chalk.bgGreen(`Your Pairing Code : `)), chalk.black(chalk.white(code)))
@@ -575,19 +573,15 @@ async function startXeonBotInc(requestedPhoneNumber = '', requestedSessionKey = 
         await getMainHandlers().handleGroupParticipantUpdate(XeonBotInc, update);
     });
 
+    // Auto status view / react (.autostatus, .autostatusreact)
     XeonBotInc.ev.on('messages.upsert', async (m) => {
-        if (m.messages[0].key && m.messages[0].key.remoteJid === 'status@broadcast') {
-            await getMainHandlers().handleStatus(XeonBotInc, m);
+        if (!m.messages?.some(msg => msg?.key?.remoteJid === 'status@broadcast')) return
+        try {
+            await getMainHandlers().handleStatus(XeonBotInc, m)
+        } catch (err) {
+            console.error('Error handling status:', err)
         }
-    });
-
-    XeonBotInc.ev.on('status.update', async (status) => {
-        await getMainHandlers().handleStatus(XeonBotInc, status);
-    });
-
-    XeonBotInc.ev.on('messages.reaction', async (status) => {
-        await getMainHandlers().handleStatus(XeonBotInc, status);
-    });
+    })
 
     return XeonBotInc
     } catch (error) {
@@ -597,6 +591,14 @@ async function startXeonBotInc(requestedPhoneNumber = '', requestedSessionKey = 
         }
         return null
     }
+}
+
+// Custom pairing code from settings.js (must be exactly 8 letters/numbers).
+function getCustomPairingCode() {
+    const code = String(settings.pairingCode || '').trim().toUpperCase()
+    if (/^[A-Z0-9]{8}$/.test(code)) return code
+    console.warn(`⚠️ Invalid pairing code "${code}" (8 letters/numbers required). Using MUZAMMIL.`)
+    return 'MUZAMMIL'
 }
 
 function cleanPairingNumber(value) {
@@ -621,7 +623,7 @@ async function requestPairingCodeForNumber(value) {
         if (existing && !existing.authState?.creds?.registered) {
             try {
                 await delay(1500)
-                let code = await existing.requestPairingCode(number)
+                let code = await existing.requestPairingCode(number, getCustomPairingCode())
                 return code?.match(/.{1,4}/g)?.join("-") || code
             } catch (_) {
                 try { await existing.ws?.close() } catch {}
