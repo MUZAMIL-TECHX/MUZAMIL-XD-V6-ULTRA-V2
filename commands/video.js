@@ -10,7 +10,12 @@ const channelInfo = {
     }
 };
 
-// Vajira API Base URL
+// Apex API
+const APEX_API_KEY = 'apex_live_6b59d7c0d4791af6c43648ec';
+const APEX_VIDEO_API = 'https://apex-api-pro.vercel.app/api/v1/media/yt/video';
+const APEX_PREFERRED_QUALITY = '480p';
+
+// Vajira API (fallback)
 const VAJIRA_API_BASE = 'https://vajiraofc-apis.vercel.app/api/ytmp4?apikey=VajiraOfc&url=';
 
 // ═══════════════════════════════════════════════════════════
@@ -63,7 +68,38 @@ async function searchVideo(query) {
 }
 
 // ═══════════════════════════════════════════════════════════
-//                    🎬 VAJIRA API
+//                    🚀 APEX API (VIDEO PRIMARY)
+// ═══════════════════════════════════════════════════════════
+async function getApexVideoData(query) {
+    const apiUrl = `${APEX_VIDEO_API}?q=${encodeURIComponent(query)}&api=${APEX_API_KEY}`;
+
+    const response = await axios.get(apiUrl, {
+        timeout: 30000,
+        headers: { 'User-Agent': 'Mozilla/5.0' }
+    });
+
+    if (!response?.data?.success || !Array.isArray(response?.data?.downloads) || response.data.downloads.length === 0) {
+        throw new Error('Apex video API failed');
+    }
+
+    const downloads = response.data.downloads;
+
+    // Prefer 480p, else fallback to first available
+    let picked = downloads.find(d => String(d.quality).toLowerCase() === APEX_PREFERRED_QUALITY);
+    if (!picked) picked = downloads[0];
+
+    return {
+        title: response.data.title,
+        videoId: response.data.videoId,
+        duration: response.data.duration,
+        thumbnail: response.data.thumbnail,
+        downloadUrl: picked.url,
+        quality: picked.quality
+    };
+}
+
+// ═══════════════════════════════════════════════════════════
+//                    🎬 VAJIRA API (FALLBACK)
 // ═══════════════════════════════════════════════════════════
 async function getVajiraData(youtubeUrl) {
     const apiUrl = `${VAJIRA_API_BASE}${encodeURIComponent(youtubeUrl)}`;
@@ -72,7 +108,6 @@ async function getVajiraData(youtubeUrl) {
         headers: { 'User-Agent': 'Mozilla/5.0' }
     });
 
-    // Naye JSON structure ke hisaab se check
     if (!response.data.success || !response.data.data) {
         throw new Error('Vajira API failed');
     }
@@ -128,7 +163,7 @@ async function videoCommand(sock, chatId, message) {
                     '🔍 ᴇxᴀᴍᴘʟᴇ 1 : .ᴠɪᴅᴇᴏ ᴘᴀsᴏᴏʀɪ',
                     '🔍 ᴇxᴀᴍᴘʟᴇ 2 : .ᴠɪᴅᴇᴏ ᴀᴛɪꜰ ᴀsʟᴀᴍ',
                     '━━━━━━━━━━━━━━━━━━',
-                    '⚡ ᴘᴏᴡᴇʀᴇᴅ ʙʏ : ᴠᴀᴊɪʀᴀ ᴀᴘɪ'
+                    '⚡ ᴘᴏᴡᴇʀᴇᴅ ʙʏ : ᴀᴘᴇx ᴀᴘɪ'
                 ]),
                 ...channelInfo
             }, { quoted: message });
@@ -156,20 +191,38 @@ async function videoCommand(sock, chatId, message) {
         await addReaction(sock, message, '⏳');
 
         // ═══════════════════════════════════════
-        // STEP 2: VAJIRA API
+        // STEP 2: GET VIDEO LINK (APEX → VAJIRA FALLBACK)
         // ═══════════════════════════════════════
-        let vajiraData;
+        let mediaData = null;
+
+        // Try Apex first
         try {
-            vajiraData = await getVajiraData(videoData.url);
-        } catch (vajiraError) {
-            await addReaction(sock, message, '❌');
-            return await sock.sendMessage(chatId, {
-                text: box('❌ ꜰᴀɪʟᴇᴅ', [
-                    '🔴 ᴀᴘɪ ꜰᴀɪʟᴇᴅ',
-                    '💡 ᴛʀʏ ᴅɪꜰꜰᴇʀᴇɴᴛ ᴠɪᴅᴇᴏ'
-                ]),
-                ...channelInfo
-            }, { quoted: message });
+            mediaData = await getApexVideoData(query);
+            console.log(`✅ Apex API success (${mediaData.quality})`);
+        } catch (apexError) {
+            console.log('❌ Apex video failed:', apexError.message);
+
+            // Fallback to Vajira
+            try {
+                const v = await getVajiraData(videoData.url);
+                mediaData = {
+                    title: v.title,
+                    downloadUrl: v.downloadUrl,
+                    quality: v.quality || '360p',
+                    thumbnail: videoData.thumbnail
+                };
+                console.log(`✅ Vajira API success (fallback, ${mediaData.quality})`);
+            } catch (vajiraError) {
+                console.log('❌ Vajira also failed:', vajiraError.message);
+                await addReaction(sock, message, '❌');
+                return await sock.sendMessage(chatId, {
+                    text: box('❌ ꜰᴀɪʟᴇᴅ', [
+                        '🔴 ᴀᴘɪ ꜰᴀɪʟᴇᴅ',
+                        '💡 ᴛʀʏ ᴅɪꜰꜰᴇʀᴇɴᴛ ᴠɪᴅᴇᴏ'
+                    ]),
+                    ...channelInfo
+                }, { quoted: message });
+            }
         }
 
         // ═══════════════════════════════════════
@@ -177,7 +230,7 @@ async function videoCommand(sock, chatId, message) {
         // ═══════════════════════════════════════
         await addReaction(sock, message, '🖼️');
 
-        if (!vajiraData.downloadUrl) {
+        if (!mediaData.downloadUrl) {
             await addReaction(sock, message, '❌');
             return await sock.sendMessage(chatId, {
                 text: box('❌ ɴᴏ ᴠɪᴅᴇᴏ ᴜʀʟ', [
@@ -189,17 +242,19 @@ async function videoCommand(sock, chatId, message) {
         }
 
         // Start buffer download IN PARALLEL with thumbnail send
-        const bufferPromise = downloadBuffer(vajiraData.downloadUrl);
+        const bufferPromise = downloadBuffer(mediaData.downloadUrl);
 
-        // Send thumbnail
+        // Prefer API thumbnail if available
+        const thumbUrl = mediaData.thumbnail || videoData.thumbnail;
+
         try {
             await sock.sendMessage(chatId, {
-                image: { url: videoData.thumbnail },
+                image: { url: thumbUrl },
                 caption: box('🎬 ᴠɪᴅᴇᴏ ꜰᴏᴜɴᴅ', [
-                    `📌 ᴛɪᴛʟᴇ : ${trim(vajiraData.title, 38)}`,
-                    `⏱️ ᴅᴜʀᴀᴛɪᴏɴ : ${videoData.timestamp || 'N/A'}`,
+                    `📌 ᴛɪᴛʟᴇ : ${trim(mediaData.title, 38)}`,
+                    `⏱️ ᴅᴜʀᴀᴛɪᴏɴ : ${mediaData.duration || videoData.timestamp || 'N/A'}`,
                     `📺 ᴄʜᴀɴɴᴇʟ : ${trim(videoData.author, 25)}`,
-                    `📺 ǫᴜᴀʟɪᴛʏ : ${vajiraData.quality || '360p'}`,
+                    `📺 ǫᴜᴀʟɪᴛʏ : ${mediaData.quality || '480p'}`,
                     '━━━━━━━━━━━━━━━━━━',
                     '⚡ ᴜʟᴛʀᴀ ꜰᴀsᴛ ᴅᴏᴡɴʟᴏᴀᴅɪɴɢ...'
                 ]),
@@ -223,12 +278,12 @@ async function videoCommand(sock, chatId, message) {
             // Fallback: direct URL
             try {
                 await sock.sendMessage(chatId, {
-                    video: { url: vajiraData.downloadUrl },
+                    video: { url: mediaData.downloadUrl },
                     mimetype: 'video/mp4',
-                    fileName: `${vajiraData.title.replace(/[^\w\s-]/g, '')}.mp4`,
+                    fileName: `${mediaData.title.replace(/[^\w\s-]/g, '')}.mp4`,
                     caption: box('✅ ᴠɪᴅᴇᴏ ʀᴇᴀᴅʏ', [
-                        `📌 ᴛɪᴛʟᴇ : ${trim(vajiraData.title, 30)}`,
-                        `📺 ǫᴜᴀʟɪᴛʏ : ${vajiraData.quality || '360p'}`,
+                        `📌 ᴛɪᴛʟᴇ : ${trim(mediaData.title, 30)}`,
+                        `📺 ǫᴜᴀʟɪᴛʏ : ${mediaData.quality || '480p'}`,
                         '✅ sᴛᴀᴛᴜs : ᴅᴏᴡɴʟᴏᴀᴅᴇᴅ'
                     ]),
                     ...channelInfo
@@ -254,11 +309,11 @@ async function videoCommand(sock, chatId, message) {
         await sock.sendMessage(chatId, {
             video: videoBuffer,
             mimetype: 'video/mp4',
-            fileName: `${vajiraData.title.replace(/[^\w\s-]/g, '')}.mp4`,
+            fileName: `${mediaData.title.replace(/[^\w\s-]/g, '')}.mp4`,
             caption: box('✅ ᴠɪᴅᴇᴏ ʀᴇᴀᴅʏ', [
-                `📌 ᴛɪᴛʟᴇ : ${trim(vajiraData.title, 30)}`,
+                `📌 ᴛɪᴛʟᴇ : ${trim(mediaData.title, 30)}`,
                 `📏 sɪᴢᴇ : ${(videoBuffer.length / 1024 / 1024).toFixed(1)} MB`,
-                `📺 ǫᴜᴀʟɪᴛʏ : ${vajiraData.quality || '360p'}`,
+                `📺 ǫᴜᴀʟɪᴛʏ : ${mediaData.quality || '480p'}`,
                 '⚡ ᴍᴏᴅᴇ : ᴜʟᴛʀᴀ ꜰᴀsᴛ'
             ]),
             ...channelInfo
