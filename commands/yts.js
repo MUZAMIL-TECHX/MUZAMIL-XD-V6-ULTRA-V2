@@ -11,6 +11,9 @@ const CONFIG = {
     CLEANUP_INTERVAL_MS: 60 * 1000
 };
 
+const APEX_API_KEY = 'apex_live_6b59d7c0d4791af6c43648ec';
+const APEX_AUDIO_API = 'https://apex-api-pro.vercel.app/api/v1/media/yt/audio';
+
 const VAJIRA_MP4_API = 'https://vajiraofc-apis.vercel.app/api/ytmp4?apikey=VajiraOfc&url=';
 const VAJIRA_MP3_API = 'https://vajiraofc-apis.vercel.app/api/ytmp3?apikey=VajiraOfc&url=';
 
@@ -120,7 +123,30 @@ async function downloadBuffer(url) {
 }
 
 // ═══════════════════════════════════════════════════════════
-//                    🎬 VAJIRA API
+//                    🚀 APEX API (AUDIO PRIMARY)
+// ═══════════════════════════════════════════════════════════
+async function getApexData(queryOrUrl) {
+    const apiUrl = `${APEX_AUDIO_API}?q=${encodeURIComponent(queryOrUrl)}&api=${APEX_API_KEY}`;
+
+    const response = await axios.get(apiUrl, {
+        timeout: 30000,
+        headers: { 'User-Agent': 'Mozilla/5.0' }
+    });
+
+    if (response?.data?.success && response?.data?.audioUrl) {
+        return {
+            title: response.data.title,
+            downloadUrl: response.data.audioUrl,
+            quality: response.data.bitrate || '128kbps',
+            duration: response.data.duration,
+            videoId: response.data.videoId
+        };
+    }
+    throw new Error('Apex API failed');
+}
+
+// ═══════════════════════════════════════════════════════════
+//                    🎬 VAJIRA API (FALLBACK + VIDEO)
 // ═══════════════════════════════════════════════════════════
 async function getVajiraData(youtubeUrl, type) {
     const apiUrl = type === 'audio' ? VAJIRA_MP3_API : VAJIRA_MP4_API;
@@ -259,15 +285,25 @@ async function processYtsReply(sock, chatId, message) {
 
             pendingFormat.delete(quotedMsgId);
             processing.add(sender);
-            
+
             // Reaction for processing start
             await addReaction(sock, message, '⏳');
 
             try {
                 if (choice === 'audio') {
-                    await downloadAndSend(sock, chatId, message, pending.video, 'audio', null, null);
+                    // Audio: Try Apex first, then Vajira fallback
+                    let audioData = null;
+                    try {
+                        audioData = await getApexData(pending.video.url);
+                        console.log('✅ Apex API success (audio)');
+                    } catch (apexErr) {
+                        console.log('❌ Apex failed, fallback to Vajira:', apexErr.message);
+                        const v = await getVajiraData(pending.video.url, 'audio');
+                        audioData = { title: v.title, downloadUrl: v.downloadUrl, quality: v.quality };
+                    }
+                    await downloadAndSend(sock, chatId, message, pending.video, 'audio', null, audioData);
                 } else {
-                    // Video ke liye direct Vajira API call karo (Vajira sirf 360p deta hai)
+                    // Video: Vajira only (Apex audio-only)
                     const vajiraData = await getVajiraData(pending.video.url, 'video');
                     if (!vajiraData.downloadUrl) throw new Error('No video link');
 
@@ -357,11 +393,11 @@ async function processYtsReply(sock, chatId, message) {
 // ═══════════════════════════════════════════════════════════
 //                    📥 DOWNLOAD + SEND
 // ═══════════════════════════════════════════════════════════
-async function downloadAndSend(sock, chatId, message, video, type, quality, vajiraData) {
-    const videoTitle = vajiraData?.title || video.title || (type === 'audio' ? 'Audio' : 'Video');
+async function downloadAndSend(sock, chatId, message, video, type, quality, mediaData) {
+    const videoTitle = mediaData?.title || video.title || (type === 'audio' ? 'Audio' : 'Video');
 
     // Get URL
-    const mediaUrl = vajiraData?.downloadUrl || (type === 'audio' 
+    const mediaUrl = mediaData?.downloadUrl || (type === 'audio' 
         ? (await getVajiraData(video.url, 'audio')).downloadUrl
         : null);
 
@@ -404,7 +440,7 @@ async function downloadAndSend(sock, chatId, message, video, type, quality, vaji
         buffer = await downloadBuffer(mediaUrl);
     } catch (bufferError) {
         console.error('Buffer failed, trying URL:', bufferError.message);
-        
+
         // Fallback URL
         const payload = type === 'audio'
             ? { audio: { url: mediaUrl }, mimetype: 'audio/mpeg', fileName, ptt: false, ...channelInfo }
