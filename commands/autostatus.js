@@ -1,3 +1,4 @@
+const { jidNormalizedUser } = require('@whiskeysockets/baileys');
 const isOwnerOrSudo = require('../lib/isOwner');
 const { readSessionJson, writeSessionJson } = require('../lib/session_data');
 
@@ -83,8 +84,8 @@ async function autoStatusCommand(sock, chatId, msg, args) {
                     '📌 𝙲𝚘𝚖𝚖𝚊𝚗𝚍𝚜 :',
                     '• .autostatus on',
                     '• .autostatus off',
-                    '• .autostatus react on',
-                    '• .autostatus react off'
+                    '• .autostatusreact on',
+                    '• .autostatusreact off'
                 ]),
                 ...channelInfo
             }, { quoted: msg });
@@ -111,6 +112,7 @@ async function autoStatusCommand(sock, chatId, msg, args) {
         // 🔕 OFF
         if (command === 'off') {
             config.enabled = false;
+            config.reactOn = false;
             writeSessionJson(sock, 'autoStatus.json', config);
             await addReaction(sock, msg, '🔕');
             await sock.sendMessage(chatId, {
@@ -142,11 +144,12 @@ async function autoStatusCommand(sock, chatId, msg, args) {
 
             if (reactCommand === 'on') {
                 config.reactOn = true;
+                config.enabled = true; // a status must be viewed to be reacted to
                 writeSessionJson(sock, 'autoStatus.json', config);
                 await addReaction(sock, msg, '💫');
                 await sock.sendMessage(chatId, {
                     text: vipBox('💫 𝚁𝙴𝙰𝙲𝚃𝙸𝙾𝙽𝚂 𝙾𝙽', [
-                        '📱 𝙱𝚘𝚝 𝚠𝚒𝚕𝚕 𝚗𝚘𝚠 𝚛𝚎𝚊𝚌𝚝',
+                        '📱 𝙱𝚘𝚝 𝚠𝚒𝚕𝚕 𝚗𝚘𝚠 𝚟𝚒𝚎𝚠 & 𝚛𝚎𝚊𝚌𝚝',
                         '𝚝𝚘 𝚜𝚝𝚊𝚝𝚞𝚜 𝚞𝚙𝚍𝚊𝚝𝚎𝚜'
                     ]),
                     ...channelInfo
@@ -200,121 +203,112 @@ async function autoStatusCommand(sock, chatId, msg, args) {
 }
 
 // ═══════════════════════════════════════════════════════════
-//                    ⚙️ CONFIG CHECKS
+//                    👁️ STATUS ENGINE
 // ═══════════════════════════════════════════════════════════
-function isAutoStatusEnabled(sock) {
+const STATUS_JID = 'status@broadcast';
+const REACT_EMOJI = '💚';
+const MAX_STATUS_AGE_SECONDS = 24 * 60 * 60;
+const GAP_MS = 1000;
+// Entries that are not a real status post (key exchange, deletes, reactions)
+const NON_STATUS_CONTENT = ['senderKeyDistributionMessage', 'messageContextInfo', 'protocolMessage', 'reactionMessage'];
+
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+function isNewStatus(msg) {
+    const key = msg?.key;
+    if (key?.remoteJid !== STATUS_JID || key.fromMe || !key.id || !key.participant) return false;
+    if (!Object.keys(msg.message || {}).some(type => !NON_STATUS_CONTENT.includes(type))) return false;
+
+    const raw = msg.messageTimestamp;
+    const sentAt = Number(typeof raw?.toNumber === 'function' ? raw.toNumber() : raw) || 0;
+    return !sentAt || (Date.now() / 1000 - sentAt) < MAX_STATUS_AGE_SECONDS;
+}
+
+// Send the "read" receipt straight to the author. sock.readMessages() silently
+// downgrades to "read-self" (author never sees the view) on many accounts.
+async function viewStatus(sock, key) {
+    await sock.sendReceipt(STATUS_JID, key.participant, [key.id], 'read');
+
+    // Newer accounts use hidden "@lid" ids; also confirm to the phone-number id.
+    const alternate = key.remoteJidAlt || key.participantAlt;
+    if (alternate && alternate !== key.participant) {
+        await sock.sendReceipt(STATUS_JID, alternate, [key.id], 'read').catch(() => {});
+    }
+}
+
+async function reactToStatus(sock, key) {
+    const author = jidNormalizedUser(key.participant);
+    // Use our own id in the same format (lid / phone number) as the author's
+    const own = author.endsWith('@lid') && sock.user?.lid ? sock.user.lid : sock.user?.id;
+
+    await sock.sendMessage(
+        STATUS_JID,
+        { react: { text: REACT_EMOJI, key } },
+        { statusJidList: [author, jidNormalizedUser(own)].filter(Boolean) }
+    );
+}
+
+async function withRetry(label, task) {
     try {
-        const config = readSessionJson(sock, 'autoStatus.json', defaultConfig);
-        return config.enabled;
+        await task();
+        return true;
     } catch (error) {
-        console.error('Error checking auto status config:', error);
+        if (String(error?.message).includes('rate-overlimit')) {
+            console.log('⚠️ Rate limit hit, waiting...');
+            await sleep(5000);
+            try {
+                await task();
+                return true;
+            } catch (retryError) {
+                error = retryError;
+            }
+        }
+        console.error(`❌ Auto status ${label} failed:`, error?.message || error);
         return false;
     }
 }
 
-function isStatusReactionEnabled(sock) {
-    try {
-        const config = readSessionJson(sock, 'autoStatus.json', defaultConfig);
-        return config.reactOn;
-    } catch (error) {
-        console.error('Error checking status reaction config:', error);
-        return false;
+async function processStatus(sock, key) {
+    const config = readSessionJson(sock, 'autoStatus.json', defaultConfig);
+    if (config.enabled) {
+        if (await withRetry('view', () => viewStatus(sock, key))) {
+            console.log(`👁️ Status viewed: ${key.remoteJidAlt || key.participant}`);
+        }
+    }
+    if (config.reactOn) {
+        await sleep(GAP_MS);
+        if (await withRetry('react', () => reactToStatus(sock, key))) {
+            console.log(`${REACT_EMOJI} Status reaction sent: ${key.remoteJidAlt || key.participant}`);
+        }
     }
 }
 
 // ═══════════════════════════════════════════════════════════
-//                    💫 STATUS REACTION
+//                    🚦 STATUS HANDLER
 // ═══════════════════════════════════════════════════════════
-async function reactToStatus(sock, statusKey) {
-    try {
-        if (!isStatusReactionEnabled(sock)) return;
+// Statuses are processed one by one per session, so bursts don't hit rate limits.
+function handleStatusUpdate(sock, update) {
+    const config = readSessionJson(sock, 'autoStatus.json', defaultConfig);
+    if (!config.enabled && !config.reactOn) return Promise.resolve();
 
-        await sock.relayMessage(
-            'status@broadcast',
-            {
-                reactionMessage: {
-                    key: {
-                        remoteJid: 'status@broadcast',
-                        id: statusKey.id,
-                        participant: statusKey.participant || statusKey.remoteJid,
-                        fromMe: false
-                    },
-                    text: '💚'
-                }
-            },
-            {
-                messageId: statusKey.id,
-                statusJidList: [statusKey.remoteJid, statusKey.participant || statusKey.remoteJid]
-            }
-        );
-    } catch (error) {
-        console.error('❌ Error reacting to status:', error.message);
+    sock.__seenStatuses = sock.__seenStatuses || new Set();
+    for (const msg of update?.messages || []) {
+        if (!isNewStatus(msg)) continue;
+
+        const id = `${msg.key.participant}:${msg.key.id}`;
+        if (sock.__seenStatuses.has(id)) continue;
+        sock.__seenStatuses.add(id);
+        if (sock.__seenStatuses.size > 1000) {
+            sock.__seenStatuses.delete(sock.__seenStatuses.values().next().value);
+        }
+
+        const key = { ...msg.key };
+        sock.__statusQueue = (sock.__statusQueue || Promise.resolve())
+            .then(() => sleep(GAP_MS))
+            .then(() => processStatus(sock, key))
+            .catch(error => console.error('❌ Error in auto status:', error?.message || error));
     }
-}
-
-// ═══════════════════════════════════════════════════════════
-//                    👁️ STATUS HANDLER
-// ═══════════════════════════════════════════════════════════
-async function handleStatusUpdate(sock, status) {
-    try {
-        if (!isAutoStatusEnabled(sock)) return;
-
-        await new Promise(resolve => setTimeout(resolve, 1000));
-
-        if (status.messages && status.messages.length > 0) {
-            const msg = status.messages[0];
-            if (msg.key && msg.key.remoteJid === 'status@broadcast') {
-                try {
-                    await sock.readMessages([msg.key]);
-                    await reactToStatus(sock, msg.key);
-                } catch (err) {
-                    if (err.message?.includes('rate-overlimit')) {
-                        console.log('⚠️ Rate limit hit, waiting...');
-                        await new Promise(resolve => setTimeout(resolve, 2000));
-                        await sock.readMessages([msg.key]);
-                    } else {
-                        throw err;
-                    }
-                }
-                return;
-            }
-        }
-
-        if (status.key && status.key.remoteJid === 'status@broadcast') {
-            try {
-                await sock.readMessages([status.key]);
-                await reactToStatus(sock, status.key);
-            } catch (err) {
-                if (err.message?.includes('rate-overlimit')) {
-                    console.log('⚠️ Rate limit hit, waiting...');
-                    await new Promise(resolve => setTimeout(resolve, 2000));
-                    await sock.readMessages([status.key]);
-                } else {
-                    throw err;
-                }
-            }
-            return;
-        }
-
-        if (status.reaction && status.reaction.key.remoteJid === 'status@broadcast') {
-            try {
-                await sock.readMessages([status.reaction.key]);
-                await reactToStatus(sock, status.reaction.key);
-            } catch (err) {
-                if (err.message?.includes('rate-overlimit')) {
-                    console.log('⚠️ Rate limit hit, waiting...');
-                    await new Promise(resolve => setTimeout(resolve, 2000));
-                    await sock.readMessages([status.reaction.key]);
-                } else {
-                    throw err;
-                }
-            }
-            return;
-        }
-
-    } catch (error) {
-        console.error('❌ Error in auto status view:', error.message);
-    }
+    return sock.__statusQueue || Promise.resolve();
 }
 
 module.exports = {

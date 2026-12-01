@@ -78,6 +78,7 @@ async function helpCommand(sock, chatId, message) {
 *┋ ⬡ sᴇᴛᴘᴘ*
 *┋ ⬡ ᴀᴜᴛᴏʀᴇᴀᴄᴛ*
 *┋ ⬡ ᴀᴜᴛᴏsᴛᴀᴛᴜs*
+*┋ ⬡ ᴀᴜᴛᴏsᴛᴀᴛᴜsʀᴇᴀᴄᴛ*
 *┋ ⬡ ᴀᴜᴛᴏᴛʏᴘɪɴɢ*
 *┋ ⬡ ᴀᴜᴛᴏʀᴇᴀᴅ*
 *┋ ⬡ ɪɴᴅɪᴄᴀᴛᴏʀ*
@@ -286,6 +287,7 @@ async function helpCommand(sock, chatId, message) {
 \`『 STICKER 』\`
 ╭───────────────────⊷
 *┋ ⬡ sᴛɪᴄᴋᴇʀ*
+*┋ ⬡ ᴠɪᴅᴇᴏᴛᴏsᴛɪᴄᴋᴇʀ*
 *┋ ⬡ sɪᴍᴀɢᴇ*
 *┋ ⬡ ᴛᴀᴋᴇ*
 *┋ ⬡ ᴇᴍᴏᴊɪᴍɪx*
