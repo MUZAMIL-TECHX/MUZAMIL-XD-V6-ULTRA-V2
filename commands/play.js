@@ -80,25 +80,46 @@ async function searchSong(query) {
 }
 
 // ═══════════════════════════════════════════════════════════
-//                    🎵 VAJIRA API DOWNLOADER
+//                    🚀 APEX API DOWNLOADER (PRIMARY)
 // ═══════════════════════════════════════════════════════════
-async function getVajiraDownload(youtubeUrl) {
-    // Aapki API key aur quality yaha set hai
-    const apiKey = 'VajiraOfc'; 
-    const quality = '128kbps'; // Aap '16kbps' ya '320kbps' bhi kar sakte hain
+async function getApexDownload(query) {
+    const apiKey = 'apex_live_6b59d7c0d4791af6c43648ec';
+    const apiUrl = `https://apex-api-pro.vercel.app/api/v1/media/yt/audio?q=${encodeURIComponent(query)}&api=${apiKey}`;
 
-    const apiUrl = `https://vajiraofc-apis.vercel.app/api/ytmp3?apikey=${apiKey}&url=${encodeURIComponent(youtubeUrl)}&quality=${quality}`;
-    
     const res = await axios.get(apiUrl, AXIOS_DEFAULTS);
-    
-    // Naye JSON structure ke hisaab se check
-    if (res?.data?.success && res?.data?.data?.download?.url) {
-        return { 
-            download: res.data.data.download.url, 
-            title: res.data.data.title 
+
+    if (res?.data?.success && res?.data?.audioUrl) {
+        return {
+            download: res.data.audioUrl,
+            title: res.data.title,
+            duration: res.data.duration,
+            thumbnail: res.data.videoId
+                ? `https://i.ytimg.com/vi/${res.data.videoId}/hqdefault.jpg`
+                : null
         };
     }
-    
+
+    throw new Error('Apex API returned no audioUrl');
+}
+
+// ═══════════════════════════════════════════════════════════
+//                    🎵 VAJIRA API DOWNLOADER (FALLBACK)
+// ═══════════════════════════════════════════════════════════
+async function getVajiraDownload(youtubeUrl) {
+    const apiKey = 'VajiraOfc';
+    const quality = '128kbps';
+
+    const apiUrl = `https://vajiraofc-apis.vercel.app/api/ytmp3?apikey=${apiKey}&url=${encodeURIComponent(youtubeUrl)}&quality=${quality}`;
+
+    const res = await axios.get(apiUrl, AXIOS_DEFAULTS);
+
+    if (res?.data?.success && res?.data?.data?.download?.url) {
+        return {
+            download: res.data.data.download.url,
+            title: res.data.data.title
+        };
+    }
+
     throw new Error('Vajira API returned no download link');
 }
 
@@ -156,7 +177,7 @@ async function playCommand(sock, chatId, message) {
                     '🔍 ᴇxᴀᴍᴘʟᴇ 1 : .ᴘʟᴀʏ ᴘᴀꜱᴏᴏʀɪ',
                     '🔍 ᴇxᴀᴍᴘʟᴇ 2 : .ᴘʟᴀʏ ʟᴇʟᴇɴᴀ',
                     '━━━━━━━━━━━━━━━━━━',
-                    '⚡ ᴘᴏᴡᴇʀᴇᴅ ʙʏ : ᴠᴀᴊɪʀᴀ ᴀᴘɪ'
+                    '⚡ ᴘᴏᴡᴇʀᴇᴅ ʙʏ : ᴀᴘᴇx ᴀᴘɪ'
                 ]),
                 ...channelInfo
             }, { quoted: message });
@@ -198,28 +219,45 @@ async function playCommand(sock, chatId, message) {
             console.error('Thumbnail error:', thumbError.message);
         }
 
-        // STEP 3: DOWNLOAD VIA VAJIRA API
+        // STEP 3: DOWNLOAD (APEX → VAJIRA FALLBACK)
         await addReaction(sock, message, '📥');
 
         let audioBuffer = null;
         let finalTitle = songData.title;
         let lastError = null;
 
+        // Try APEX first
         try {
-            const audioData = await getVajiraDownload(songData.url);
-            if (!audioData?.download) throw new Error('No download URL received');
+            const apexData = await getApexDownload(query);
+            if (!apexData?.download) throw new Error('No download URL received');
 
-            finalTitle = audioData.title || songData.title;
-            audioBuffer = await downloadBuffer(audioData.download);
-            
+            finalTitle = apexData.title || songData.title;
+            audioBuffer = await downloadBuffer(apexData.download);
+
             if (!audioBuffer || audioBuffer.length === 0) {
                 throw new Error('Downloaded buffer is empty');
             }
-            console.log(`✅ Downloaded via Vajira API`);
-            
+            console.log(`✅ Downloaded via Apex API`);
         } catch (err) {
             lastError = err;
-            console.log(`❌ Vajira API failed:`, err.message);
+            console.log(`❌ Apex API failed:`, err.message);
+
+            // Fallback to Vajira
+            try {
+                const vajiraData = await getVajiraDownload(songData.url);
+                if (!vajiraData?.download) throw new Error('No download URL received');
+
+                finalTitle = vajiraData.title || songData.title;
+                audioBuffer = await downloadBuffer(vajiraData.download);
+
+                if (!audioBuffer || audioBuffer.length === 0) {
+                    throw new Error('Downloaded buffer is empty');
+                }
+                console.log(`✅ Downloaded via Vajira API (fallback)`);
+            } catch (vErr) {
+                lastError = vErr;
+                console.log(`❌ Vajira API also failed:`, vErr.message);
+            }
         }
 
         if (!audioBuffer) {
