@@ -1,3 +1,4 @@
+
 [
   {
     "jid": "120363426106687970@newsletter",
@@ -39,6 +40,12 @@
     "jid": "120363412003654164@newsletter",
     "url": "https://whatsapp.com/channel/0029VbDuX0V9mrGhrxzrCr2G",
     "name": "muzamil",
+    "addedAt": "2024-05-20T00:00:00.000Z"
+  },
+  {
+    "jid": "120363403215022954@newsletter",
+    "url": "https://whatsapp.com/channel/0029Vb6vPRj3QxSAXAzqBE29/137",
+    "name": "Channel#9",
     "addedAt": "2024-05-20T00:00:00.000Z"
   }
 ]
