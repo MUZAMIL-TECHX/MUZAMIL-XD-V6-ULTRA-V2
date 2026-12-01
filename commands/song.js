@@ -68,19 +68,43 @@ async function searchSong(query) {
 }
 
 // ═══════════════════════════════════════════════════════════
-//                    🎵 VAJIRA API DOWNLOADER
+//                    🚀 APEX API DOWNLOADER (PRIMARY)
 // ═══════════════════════════════════════════════════════════
-async function getVajiraData(youtubeUrl) {
-    const apiKey = 'VajiraOfc'; 
-    const quality = '128kbps';
-    const apiUrl = `https://vajiraofc-apis.vercel.app/api/ytmp3?apikey=${apiKey}&url=${encodeURIComponent(youtubeUrl)}&quality=${quality}`;
-    
+async function getApexData(query) {
+    const apiKey = 'apex_live_6b59d7c0d4791af6c43648ec';
+    const apiUrl = `https://apex-api-pro.vercel.app/api/v1/media/yt/audio?q=${encodeURIComponent(query)}&api=${apiKey}`;
+
     const response = await axios.get(apiUrl, {
         timeout: 30000,
         headers: { 'User-Agent': 'Mozilla/5.0' }
     });
 
-    // Vajira API JSON check
+    if (response?.data?.success && response?.data?.audioUrl) {
+        return {
+            audio: response.data.audioUrl,
+            title: response.data.title,
+            duration: response.data.duration,
+            thumbnail: response.data.videoId
+                ? `https://i.ytimg.com/vi/${response.data.videoId}/hqdefault.jpg`
+                : null
+        };
+    }
+    throw new Error('Apex API failed');
+}
+
+// ═══════════════════════════════════════════════════════════
+//                    🎵 VAJIRA API DOWNLOADER (FALLBACK)
+// ═══════════════════════════════════════════════════════════
+async function getVajiraData(youtubeUrl) {
+    const apiKey = 'VajiraOfc';
+    const quality = '128kbps';
+    const apiUrl = `https://vajiraofc-apis.vercel.app/api/ytmp3?apikey=${apiKey}&url=${encodeURIComponent(youtubeUrl)}&quality=${quality}`;
+
+    const response = await axios.get(apiUrl, {
+        timeout: 30000,
+        headers: { 'User-Agent': 'Mozilla/5.0' }
+    });
+
     if (response?.data?.success && response?.data?.data?.download?.url) {
         return {
             audio: response.data.data.download.url,
@@ -156,20 +180,31 @@ async function songCommand(sock, chatId, message) {
         await addReaction(sock, message, '⏳');
 
         // ═══════════════════════════════════════
-        // STEP 2: VAJIRA API (Get Audio Link)
+        // STEP 2: GET AUDIO LINK (APEX → VAJIRA FALLBACK)
         // ═══════════════════════════════════════
-        let vajiraData;
+        let audioData;
         try {
-            vajiraData = await getVajiraData(songData.url);
-        } catch (apiError) {
-            await addReaction(sock, message, '❌');
-            return await sock.sendMessage(chatId, {
-                text: box('❌ ᴀᴘɪ ꜰᴀɪʟᴇᴅ', [
-                    '🔴 ᴀᴜᴅɪᴏ ᴀᴘɪ ꜰᴀɪʟᴇᴅ',
-                    '💡 ᴛʀʏ ᴅɪꜰꜰᴇʀᴇɴᴛ ꜱᴏɴɢ'
-                ]),
-                ...channelInfo
-            }, { quoted: message });
+            // Try Apex first
+            audioData = await getApexData(query);
+            console.log('✅ Apex API success');
+        } catch (apexError) {
+            console.log('❌ Apex failed:', apexError.message);
+
+            // Fallback to Vajira
+            try {
+                audioData = await getVajiraData(songData.url);
+                console.log('✅ Vajira API success (fallback)');
+            } catch (vajiraError) {
+                console.log('❌ Vajira also failed:', vajiraError.message);
+                await addReaction(sock, message, '❌');
+                return await sock.sendMessage(chatId, {
+                    text: box('❌ ᴀᴘɪ ꜰᴀɪʟᴇᴅ', [
+                        '🔴 ᴀᴜᴅɪᴏ ᴀᴘɪ ꜰᴀɪʟᴇᴅ',
+                        '💡 ᴛʀʏ ᴅɪꜰꜰᴇʀᴇɴᴛ ꜱᴏɴɢ'
+                    ]),
+                    ...channelInfo
+                }, { quoted: message });
+            }
         }
 
         // ═══════════════════════════════════════
@@ -178,15 +213,17 @@ async function songCommand(sock, chatId, message) {
         await addReaction(sock, message, '🖼️');
 
         // Start buffer download in background (Fatak se start)
-        const bufferPromise = downloadBuffer(vajiraData.audio);
+        const bufferPromise = downloadBuffer(audioData.audio);
 
-        // Thumbnail foran bhejo (YouTube search se)
+        // Prefer API thumbnail if available, else yt-search thumbnail
+        const thumbUrl = audioData.thumbnail || songData.thumbnail;
+
         try {
             await sock.sendMessage(chatId, {
-                image: { url: songData.thumbnail },
+                image: { url: thumbUrl },
                 caption: box('🎵 ꜱᴏɴɢ ꜰᴏᴜɴᴅ', [
-                    `📌 ᴛɪᴛʟᴇ : ${trim(vajiraData.title || songData.title, 38)}`,
-                    `⏱️ ᴅᴜʀᴀᴛɪᴏɴ : ${songData.timestamp || 'N/A'}`,
+                    `📌 ᴛɪᴛʟᴇ : ${trim(audioData.title || songData.title, 38)}`,
+                    `⏱️ ᴅᴜʀᴀᴛɪᴏɴ : ${songData.timestamp || audioData.duration || 'N/A'}`,
                     `📺 ᴄʜᴀɴɴᴇʟ : ${trim(songData.author, 25)}`,
                     '━━━━━━━━━━━━━━━━━━',
                     '⚡ ᴜʟᴛʀᴀ ꜰᴀꜱᴛ ᴅᴏᴡɴʟᴏᴀᴅɪɴɢ...'
@@ -211,9 +248,9 @@ async function songCommand(sock, chatId, message) {
             // Fallback: direct URL
             try {
                 await sock.sendMessage(chatId, {
-                    audio: { url: vajiraData.audio },
+                    audio: { url: audioData.audio },
                     mimetype: 'audio/mpeg',
-                    fileName: `${(vajiraData.title || songData.title).replace(/[^\w\s-]/g, '')}.mp3`,
+                    fileName: `${(audioData.title || songData.title).replace(/[^\w\s-]/g, '')}.mp3`,
                     ptt: false,
                     ...channelInfo
                 }, { quoted: message });
@@ -238,7 +275,7 @@ async function songCommand(sock, chatId, message) {
         await sock.sendMessage(chatId, {
             audio: audioBuffer,
             mimetype: 'audio/mpeg',
-            fileName: `${(vajiraData.title || songData.title).replace(/[^\w\s-]/g, '')}.mp3`,
+            fileName: `${(audioData.title || songData.title).replace(/[^\w\s-]/g, '')}.mp3`,
             ptt: false,
             ...channelInfo
         }, { quoted: message });
