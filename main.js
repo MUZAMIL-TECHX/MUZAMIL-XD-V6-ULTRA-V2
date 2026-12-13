@@ -72,6 +72,7 @@ const isAdmin = require('./lib/isAdmin');
 const warnCommand = require('./commands/warn');
 const warningsCommand = require('./commands/warnings');
 const quranCommand = require('./commands/quran');
+const dramaCommand = require('./commands/drama');
 const ttsCommand = require('./commands/tts');
 const { tictactoeCommand, handleTicTacToeMove } = require('./commands/tictactoe');
 const { incrementMessageCount, topMembers } = require('./commands/topmembers');
@@ -557,6 +558,9 @@ async function handleMessages(sock, messageUpdate, printLog) {
             case userMessage === '.listsystem':
                 await listSystemCommand(sock, chatId, message, senderId);
                 commandExecuted = true;
+                break;
+            case /^\.drama\b/i.test(userMessage):
+                await dramaCommand(sock, chatId, message);
                 break;
             case userMessage === '.gcstatus':
                 await gcstatusCommand(sock, chatId, message, commandArgument(rawText, '\\.gcstatus'));
