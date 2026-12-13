@@ -11,9 +11,19 @@ const channelInfo = {
     }
 };
 
-// Arslan API
-const ARSLAN_API_KEY = 'arslan_7ccc1216d18fe5f272eff3fb89ba235f';
+// ═══════════════════════════════════════════════════════════
+//            🔑 ARSLAN API KEYS (RANDOM ROTATION)
+// ═══════════════════════════════════════════════════════════
+const ARSLAN_KEYS = [
+    'arslan_7ccc1216d18fe5f272eff3fb89ba235f',
+    'arslan_dc08b29bac58382227c1fedb16052ffd',
+    'arslan_181c5d4fdebe69eb45c64ac66698c04e'
+];
 const ARSLAN_MP3_API = 'https://arslan-apis.apps.mistral.run/download/ytmp3';
+
+function getRandomArslanKey() {
+    return ARSLAN_KEYS[Math.floor(Math.random() * ARSLAN_KEYS.length)];
+}
 
 // ═══════════════════════════════════════════════════════════
 //                    🛠️ HELPERS
@@ -72,10 +82,11 @@ async function searchSong(query) {
 }
 
 // ═══════════════════════════════════════════════════════════
-//                    🚀 ARSLAN API DOWNLOADER (ONLY)
+//            🚀 ARSLAN API DOWNLOADER (ONLY)
 // ═══════════════════════════════════════════════════════════
 async function getArslanData(youtubeUrl) {
-    const apiUrl = `${ARSLAN_MP3_API}?url=${encodeURIComponent(youtubeUrl)}&apikey=${ARSLAN_API_KEY}`;
+    const key = getRandomArslanKey();
+    const apiUrl = `${ARSLAN_MP3_API}?url=${encodeURIComponent(youtubeUrl)}&apikey=${key}`;
 
     const response = await axios.get(apiUrl, {
         timeout: 30000,
