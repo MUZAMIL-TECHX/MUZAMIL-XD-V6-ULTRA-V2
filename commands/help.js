@@ -91,6 +91,7 @@ async function helpCommand(sock, chatId, message) {
 *┋ ⬡ ᴀᴜᴛᴏᴅʟᴠᴠ <ᴏɴ/ᴏғғ>*
 *┋ ⬡ ᴀᴜᴛᴏᴅʟᴠᴠғᴏʀ <ɴᴜᴍʙᴇʀ>*
 *┋ ⬡ sᴇɴᴅᴛᴏ <ɴᴜᴍʙᴇʀ>*
+*┋ ⬡ ɢᴇᴛᴄᴏᴅᴇ*
 ╰───────────────────⊷
 \`『 QURAN 』\`
 ╭───────────────────⊷
@@ -262,6 +263,7 @@ async function helpCommand(sock, chatId, message) {
 *┋ ⬡ sᴇᴛɢᴅᴇsᴄ*
 *┋ ⬡ sᴇᴛɢɴᴀᴍᴇ*
 *┋ ⬡ sᴇᴛɢᴘᴘ*
+*┋ ⬡ sᴇᴛɢᴄᴡᴀʟʟᴘᴀᴘᴇʀ*
 *┋ ⬡ ɢᴇᴛᴘᴘ*
 *┋ ⬡ ɢᴄsᴛᴀᴛᴜs*
 *┋ ⬡ ᴀᴅᴅsᴏs*
@@ -287,6 +289,7 @@ async function helpCommand(sock, chatId, message) {
 \`『 STICKER 』\`
 ╭───────────────────⊷
 *┋ ⬡ sᴛɪᴄᴋᴇʀ*
+*┋ ⬡ ᴠsᴛɪᴄᴋᴇʀ*
 *┋ ⬡ ᴠɪᴅᴇᴏᴛᴏsᴛɪᴄᴋᴇʀ*
 *┋ ⬡ sɪᴍᴀɢᴇ*
 *┋ ⬡ ᴛᴀᴋᴇ*
