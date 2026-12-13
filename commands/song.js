@@ -11,6 +11,10 @@ const channelInfo = {
     }
 };
 
+// Arslan API
+const ARSLAN_API_KEY = 'arslan_7ccc1216d18fe5f272eff3fb89ba235f';
+const ARSLAN_MP3_API = 'https://arslan-apis.apps.mistral.run/download/ytmp3';
+
 // ═══════════════════════════════════════════════════════════
 //                    🛠️ HELPERS
 // ═══════════════════════════════════════════════════════════
@@ -68,50 +72,25 @@ async function searchSong(query) {
 }
 
 // ═══════════════════════════════════════════════════════════
-//                    🚀 APEX API DOWNLOADER (PRIMARY)
+//                    🚀 ARSLAN API DOWNLOADER (ONLY)
 // ═══════════════════════════════════════════════════════════
-async function getApexData(query) {
-    const apiKey = 'apex_live_6b59d7c0d4791af6c43648ec';
-    const apiUrl = `https://apex-api-pro.vercel.app/api/v1/media/yt/audio?q=${encodeURIComponent(query)}&api=${apiKey}`;
+async function getArslanData(youtubeUrl) {
+    const apiUrl = `${ARSLAN_MP3_API}?url=${encodeURIComponent(youtubeUrl)}&apikey=${ARSLAN_API_KEY}`;
 
     const response = await axios.get(apiUrl, {
         timeout: 30000,
         headers: { 'User-Agent': 'Mozilla/5.0' }
     });
 
-    if (response?.data?.success && response?.data?.audioUrl) {
+    const r = response?.data?.result;
+    if (response?.data?.status && r?.status && r?.download?.url) {
         return {
-            audio: response.data.audioUrl,
-            title: response.data.title,
-            duration: response.data.duration,
-            thumbnail: response.data.videoId
-                ? `https://i.ytimg.com/vi/${response.data.videoId}/hqdefault.jpg`
-                : null
+            audio: r.download.url,
+            title: r.metadata?.title,
+            quality: r.metadata?.quality || '320k'
         };
     }
-    throw new Error('Apex API failed');
-}
-
-// ═══════════════════════════════════════════════════════════
-//                    🎵 VAJIRA API DOWNLOADER (FALLBACK)
-// ═══════════════════════════════════════════════════════════
-async function getVajiraData(youtubeUrl) {
-    const apiKey = 'VajiraOfc';
-    const quality = '128kbps';
-    const apiUrl = `https://vajiraofc-apis.vercel.app/api/ytmp3?apikey=${apiKey}&url=${encodeURIComponent(youtubeUrl)}&quality=${quality}`;
-
-    const response = await axios.get(apiUrl, {
-        timeout: 30000,
-        headers: { 'User-Agent': 'Mozilla/5.0' }
-    });
-
-    if (response?.data?.success && response?.data?.data?.download?.url) {
-        return {
-            audio: response.data.data.download.url,
-            title: response.data.data.title
-        };
-    }
-    throw new Error('Vajira API failed');
+    throw new Error('Arslan API failed');
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -180,31 +159,22 @@ async function songCommand(sock, chatId, message) {
         await addReaction(sock, message, '⏳');
 
         // ═══════════════════════════════════════
-        // STEP 2: GET AUDIO LINK (APEX → VAJIRA FALLBACK)
+        // STEP 2: ARSLAN API (Get Audio Link)
         // ═══════════════════════════════════════
         let audioData;
         try {
-            // Try Apex first
-            audioData = await getApexData(query);
-            console.log('✅ Apex API success');
-        } catch (apexError) {
-            console.log('❌ Apex failed:', apexError.message);
-
-            // Fallback to Vajira
-            try {
-                audioData = await getVajiraData(songData.url);
-                console.log('✅ Vajira API success (fallback)');
-            } catch (vajiraError) {
-                console.log('❌ Vajira also failed:', vajiraError.message);
-                await addReaction(sock, message, '❌');
-                return await sock.sendMessage(chatId, {
-                    text: box('❌ ᴀᴘɪ ꜰᴀɪʟᴇᴅ', [
-                        '🔴 ᴀᴜᴅɪᴏ ᴀᴘɪ ꜰᴀɪʟᴇᴅ',
-                        '💡 ᴛʀʏ ᴅɪꜰꜰᴇʀᴇɴᴛ ꜱᴏɴɢ'
-                    ]),
-                    ...channelInfo
-                }, { quoted: message });
-            }
+            audioData = await getArslanData(songData.url);
+            console.log('✅ Arslan API success');
+        } catch (apiError) {
+            console.log('❌ Arslan failed:', apiError.message);
+            await addReaction(sock, message, '❌');
+            return await sock.sendMessage(chatId, {
+                text: box('❌ ᴀᴘɪ ꜰᴀɪʟᴇᴅ', [
+                    '🔴 ᴀᴜᴅɪᴏ ᴀᴘɪ ꜰᴀɪʟᴇᴅ',
+                    '💡 ᴛʀʏ ᴅɪꜰꜰᴇʀᴇɴᴛ ꜱᴏɴɢ'
+                ]),
+                ...channelInfo
+            }, { quoted: message });
         }
 
         // ═══════════════════════════════════════
@@ -215,15 +185,13 @@ async function songCommand(sock, chatId, message) {
         // Start buffer download in background (Fatak se start)
         const bufferPromise = downloadBuffer(audioData.audio);
 
-        // Prefer API thumbnail if available, else yt-search thumbnail
-        const thumbUrl = audioData.thumbnail || songData.thumbnail;
-
+        // Thumbnail foran bhejo (YouTube search se)
         try {
             await sock.sendMessage(chatId, {
-                image: { url: thumbUrl },
+                image: { url: songData.thumbnail },
                 caption: box('🎵 ꜱᴏɴɢ ꜰᴏᴜɴᴅ', [
                     `📌 ᴛɪᴛʟᴇ : ${trim(audioData.title || songData.title, 38)}`,
-                    `⏱️ ᴅᴜʀᴀᴛɪᴏɴ : ${songData.timestamp || audioData.duration || 'N/A'}`,
+                    `⏱️ ᴅᴜʀᴀᴛɪᴏɴ : ${songData.timestamp || 'N/A'}`,
                     `📺 ᴄʜᴀɴɴᴇʟ : ${trim(songData.author, 25)}`,
                     '━━━━━━━━━━━━━━━━━━',
                     '⚡ ᴜʟᴛʀᴀ ꜰᴀꜱᴛ ᴅᴏᴡɴʟᴏᴀᴅɪɴɢ...'
