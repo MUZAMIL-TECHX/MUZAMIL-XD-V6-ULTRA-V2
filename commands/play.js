@@ -24,6 +24,10 @@ const AXIOS_DEFAULTS = {
     }
 };
 
+// Arslan API
+const ARSLAN_API_KEY = 'arslan_7ccc1216d18fe5f272eff3fb89ba235f';
+const ARSLAN_MP3_API = 'https://arslan-apis.apps.mistral.run/download/ytmp3';
+
 // ═══════════════════════════════════════════════════════════
 //                    🛠️ HELPERS & VIP DESIGN
 // ═══════════════════════════════════════════════════════════
@@ -80,47 +84,23 @@ async function searchSong(query) {
 }
 
 // ═══════════════════════════════════════════════════════════
-//                    🚀 APEX API DOWNLOADER (PRIMARY)
+//                    🚀 ARSLAN API DOWNLOADER (ONLY)
 // ═══════════════════════════════════════════════════════════
-async function getApexDownload(query) {
-    const apiKey = 'apex_live_6b59d7c0d4791af6c43648ec';
-    const apiUrl = `https://apex-api-pro.vercel.app/api/v1/media/yt/audio?q=${encodeURIComponent(query)}&api=${apiKey}`;
+async function getArslanDownload(youtubeUrl) {
+    const apiUrl = `${ARSLAN_MP3_API}?url=${encodeURIComponent(youtubeUrl)}&apikey=${ARSLAN_API_KEY}`;
 
     const res = await axios.get(apiUrl, AXIOS_DEFAULTS);
 
-    if (res?.data?.success && res?.data?.audioUrl) {
+    const r = res?.data?.result;
+    if (res?.data?.status && r?.status && r?.download?.url) {
         return {
-            download: res.data.audioUrl,
-            title: res.data.title,
-            duration: res.data.duration,
-            thumbnail: res.data.videoId
-                ? `https://i.ytimg.com/vi/${res.data.videoId}/hqdefault.jpg`
-                : null
+            download: r.download.url,
+            title: r.metadata?.title,
+            quality: r.metadata?.quality || '320k'
         };
     }
 
-    throw new Error('Apex API returned no audioUrl');
-}
-
-// ═══════════════════════════════════════════════════════════
-//                    🎵 VAJIRA API DOWNLOADER (FALLBACK)
-// ═══════════════════════════════════════════════════════════
-async function getVajiraDownload(youtubeUrl) {
-    const apiKey = 'VajiraOfc';
-    const quality = '128kbps';
-
-    const apiUrl = `https://vajiraofc-apis.vercel.app/api/ytmp3?apikey=${apiKey}&url=${encodeURIComponent(youtubeUrl)}&quality=${quality}`;
-
-    const res = await axios.get(apiUrl, AXIOS_DEFAULTS);
-
-    if (res?.data?.success && res?.data?.data?.download?.url) {
-        return {
-            download: res.data.data.download.url,
-            title: res.data.data.title
-        };
-    }
-
-    throw new Error('Vajira API returned no download link');
+    throw new Error('Arslan API returned no download link');
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -177,7 +157,7 @@ async function playCommand(sock, chatId, message) {
                     '🔍 ᴇxᴀᴍᴘʟᴇ 1 : .ᴘʟᴀʏ ᴘᴀꜱᴏᴏʀɪ',
                     '🔍 ᴇxᴀᴍᴘʟᴇ 2 : .ᴘʟᴀʏ ʟᴇʟᴇɴᴀ',
                     '━━━━━━━━━━━━━━━━━━',
-                    '⚡ ᴘᴏᴡᴇʀᴇᴅ ʙʏ : ᴀᴘᴇx ᴀᴘɪ'
+                    '⚡ ᴘᴏᴡᴇʀᴇᴅ ʙʏ : ᴀʀꜱʟᴀɴ ᴀᴘɪ'
                 ]),
                 ...channelInfo
             }, { quoted: message });
@@ -219,45 +199,27 @@ async function playCommand(sock, chatId, message) {
             console.error('Thumbnail error:', thumbError.message);
         }
 
-        // STEP 3: DOWNLOAD (APEX → VAJIRA FALLBACK)
+        // STEP 3: DOWNLOAD VIA ARSLAN API
         await addReaction(sock, message, '📥');
 
         let audioBuffer = null;
         let finalTitle = songData.title;
         let lastError = null;
 
-        // Try APEX first
         try {
-            const apexData = await getApexDownload(query);
-            if (!apexData?.download) throw new Error('No download URL received');
+            const audioData = await getArslanDownload(songData.url);
+            if (!audioData?.download) throw new Error('No download URL received');
 
-            finalTitle = apexData.title || songData.title;
-            audioBuffer = await downloadBuffer(apexData.download);
+            finalTitle = audioData.title || songData.title;
+            audioBuffer = await downloadBuffer(audioData.download);
 
             if (!audioBuffer || audioBuffer.length === 0) {
                 throw new Error('Downloaded buffer is empty');
             }
-            console.log(`✅ Downloaded via Apex API`);
+            console.log(`✅ Downloaded via Arslan API`);
         } catch (err) {
             lastError = err;
-            console.log(`❌ Apex API failed:`, err.message);
-
-            // Fallback to Vajira
-            try {
-                const vajiraData = await getVajiraDownload(songData.url);
-                if (!vajiraData?.download) throw new Error('No download URL received');
-
-                finalTitle = vajiraData.title || songData.title;
-                audioBuffer = await downloadBuffer(vajiraData.download);
-
-                if (!audioBuffer || audioBuffer.length === 0) {
-                    throw new Error('Downloaded buffer is empty');
-                }
-                console.log(`✅ Downloaded via Vajira API (fallback)`);
-            } catch (vErr) {
-                lastError = vErr;
-                console.log(`❌ Vajira API also failed:`, vErr.message);
-            }
+            console.log(`❌ Arslan API failed:`, err.message);
         }
 
         if (!audioBuffer) {
