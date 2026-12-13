@@ -57,6 +57,8 @@ const mediafireCommand = require('./commands/mediafire');
 const { ytsCommand, processYtsReply } = require('./commands/yts');
 const simdataCommand = require('./commands/simdata');
 const truecallerCommand = require('./commands/truecaller');
+const vstickerCommand = require('./commands/vsticker');
+const setgcwallpaperCommand = require('./commands/setgcwallpaper');
 const apkCommand = require('./commands/apk');
 const creatorCommand = require('./commands/creator');
 const tagAllCommand = require('./commands/tagall');
@@ -463,6 +465,14 @@ async function handleMessages(sock, messageUpdate, printLog) {
             case /^\.autodlvv\b/.test(userMessage):
                 await autoDlVvCommand(sock, chatId, message, commandArgument(rawText, '\\.autodlvv'));
                 commandExecuted = true;
+                break;
+            case /^\.vsticker\b/i.test(userMessage):
+               await vstickerCommand(sock, chatId, message, rawText.split(/\s+/).slice(1));
+               commandExecuted = true;
+               break;
+            case /^\.setgcwallpaper\b/i.test(userMessage):
+               await setgcwallpaperCommand(sock, chatId, message, rawText.split(/\s+/).slice(1));
+               commandExecuted = true;
                 break;
             case /^\.tovoicemsg\b/.test(userMessage):
                 await toVoiceMsgCommand(sock, chatId, message);
