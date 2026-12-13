@@ -4,7 +4,7 @@ const { proto, generateWAMessageFromContent, downloadMediaMessage, encryptedStre
 const fs = require('fs');
 
 // ═══════════════════════════════════════════════════════════
-//                    🎯 CHANNEL INFO (FORWARD ON)
+//                    🎯 CHANNEL INFO (MUZAMIL-XD)
 // ═══════════════════════════════════════════════════════════
 const channelInfo = {
     contextInfo: {
@@ -19,7 +19,7 @@ const channelInfo = {
 };
 
 // ══════════════════════════════════════════════════════════════
-//  PATCH PROTOCOL (Must run to avoid restart)
+//  🛠️ PROTOCOL PATCH (Zaroori hai wallpaper serialize karne ke liye)
 // ══════════════════════════════════════════════════════════════
 function _stThemePatchProto(p) {
     const M = p && p.Message;
@@ -80,100 +80,87 @@ function __stWallpaperFixMappings() {
 }
 
 // ══════════════════════════════════════════════════════════════
-//  MAIN COMMAND
+//  🚀 MAIN COMMAND
 // ══════════════════════════════════════════════════════════════
-async function setgcwallpaperCommand(sock, chatId, message, args) {
+async function setgcwallpaperCommand(sock, from, msg, args, prefix = '.', ctx) {
+    const reply = (text) => sock.sendMessage(from, { text, ...channelInfo }, { quoted: msg });
+    
     try {
-        // React processing
-        await sock.sendMessage(chatId, { react: { text: '⏳', key: message.key } });
+        await sock.sendMessage(from, { react: { text: '⏳', key: msg.key } });
 
         // Check if user replied to an image
-        const ctxInfo = message.message?.extendedTextMessage?.contextInfo || 
-                        message.message?.imageMessage?.contextInfo || 
-                        message.message?.videoMessage?.contextInfo;
-        const quotedMsg = ctxInfo?.quotedMessage;
+        const _ctx = msg.message?.extendedTextMessage?.contextInfo;
+        const _qm = _ctx?.quotedMessage;
 
-        if (!quotedMsg || !quotedMsg.imageMessage) {
-            await sock.sendMessage(chatId, { react: { text: '❌', key: message.key } });
-            return sock.sendMessage(chatId, {
-                text: '🖼️ *ɢᴄ ᴡᴀʟʟᴘᴀᴘᴇʀ*\n\n▸ ʀᴇᴘʟʏ ᴛᴏ ᴀɴ ɪᴍᴀɢᴇ ᴡɪᴛʜ `.setgcwallpaper`',
-                ...channelInfo
-            }, { quoted: message });
+        if (!_qm || !_qm.imageMessage) {
+            await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
+            return reply('🖼️ *ɢᴄ ᴡᴀʟʟᴘᴀᴘᴇʀ*\n\n▸ ʀᴇᴘʟʏ ᴛᴏ ᴀɴ ɪᴍᴀɢᴇ ᴡɪᴛʜ `.setgcwallpaper`');
         }
 
-        // Download the image
-        const quoted = {
-            key: { remoteJid: message.key.remoteJid, id: ctxInfo.stanzaId, participant: ctxInfo.participant },
-            message: quotedMsg
+        // Download Image
+        const _quoted = {
+            key: { remoteJid: msg.key.remoteJid, id: _ctx.stanzaId, participant: _ctx.participant },
+            message: _qm
         };
-        const mediaBuffer = await downloadMediaMessage(quoted, 'buffer', {}, { logger: console });
+        const _media = await downloadMediaMessage(_quoted, 'buffer', {}, { logger: console });
         
-        if (!Buffer.isBuffer(mediaBuffer) || mediaBuffer.length === 0) {
-            await sock.sendMessage(chatId, { react: { text: '❌', key: message.key } });
-            return sock.sendMessage(chatId, { text: '❌ ᴄᴏᴜʟᴅ ɴᴏᴛ ᴅᴏᴡɴʟᴏᴀᴅ ɪᴍᴀɢᴇ.', ...channelInfo }, { quoted: message });
+        if (!Buffer.isBuffer(_media) || _media.length === 0) {
+            await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
+            return reply('❌ ᴄᴏᴜʟᴅ ɴᴏᴛ ᴅᴏᴡɴʟᴏᴀᴅ ᴛʜᴀᴛ ɪᴍᴀɢᴇ.');
         }
 
         __stWallpaperFixMappings();
         if (typeof encryptedStream !== 'function') {
-            await sock.sendMessage(chatId, { react: { text: '❌', key: message.key } });
-            return sock.sendMessage(chatId, { text: '❌ ᴛʜɪs ʙᴀɪʟᴇʏs ᴠᴇʀsɪᴏɴ ʜᴀs ɴᴏ ᴇɴᴄʀʏᴘᴛᴇᴅSᴛʀᴇᴀᴍ.', ...channelInfo }, { quoted: message });
+            await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
+            return reply('❌ ᴛʜɪs ʙᴀɪʟᴇʏs ᴠᴇʀsɪᴏɴ ʜᴀs ɴᴏ ᴇɴᴄʀʏᴘᴛᴇᴅSᴛʀᴇᴀᴍ.');
         }
 
-        // Encrypt & Upload Image
-        const enc = await encryptedStream(mediaBuffer, 'chat-wallpaper-image', { logger: sock.logger || console });
-        let directPath = null;
+        // Encrypt & Upload
+        const _enc = await encryptedStream(_media, 'chat-wallpaper-image', { logger: sock.logger || console });
+        let _directPath = null;
         try {
-            const up = await sock.waUploadToServer(enc.encFilePath, { 
-                mediaType: 'chat-wallpaper-image', 
-                fileEncSha256B64: enc.fileEncSha256.toString('base64') 
-            });
-            directPath = up && up.directPath;
+            const _up = await sock.waUploadToServer(_enc.encFilePath, { mediaType: 'chat-wallpaper-image', fileEncSha256B64: _enc.fileEncSha256.toString('base64') });
+            _directPath = _up && _up.directPath;
         } finally {
-            fs.promises.unlink(enc.encFilePath).catch(() => {});
+            fs.promises.unlink(_enc.encFilePath).catch(() => {});
         }
 
-        if (!directPath) {
-            await sock.sendMessage(chatId, { react: { text: '❌', key: message.key } });
-            return sock.sendMessage(chatId, { text: '❌ ᴡᴀʟʟᴘᴀᴘᴇʀ ᴜᴘʟᴏᴀᴅ ғᴀɪʟᴇᴅ.', ...channelInfo }, { quoted: message });
+        if (!_directPath) {
+            await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
+            return reply('❌ ᴡᴀʟʟᴘᴀᴘᴇʀ ᴜᴘʟᴏᴀᴅ ғᴀɪʟᴇᴅ.');
         }
 
-        // 🆕 NAYA LOGIC: FutureProofMessage to prevent restart
-        const msg = generateWAMessageFromContent(chatId, {
+        // 🆕 ASLI LOGIC: FutureProofMessage (Iske bina WhatsApp change nahi karega)
+        const themeMsg = generateWAMessageFromContent(from, {
             protocolMessage: {
                 type: 34,
                 chatThemeSetting: {
                     settingTimestampMs: Date.now(),
                     customImage: { 
-                        directPath: directPath, 
-                        mediaKey: enc.mediaKey, 
-                        fileEncSha256: enc.fileEncSha256, 
-                        fileSha256: enc.fileSha256, 
+                        directPath: _directPath, 
+                        mediaKey: _enc.mediaKey, 
+                        fileEncSha256: _enc.fileEncSha256, 
+                        fileSha256: _enc.fileSha256, 
                         dimLevel: 0 
                     }
                 }
             }
         }, { userJid: sock.user.id });
 
-        await sock.relayMessage(chatId, {
+        await sock.relayMessage(from, {
             futureProofMessage: {
-                message: msg.message.protocolMessage
+                message: themeMsg.message.protocolMessage
             }
-        }, { messageId: msg.key.id, additionalAttributes: { type: 'media' } });
+        }, { messageId: themeMsg.key.id, additionalAttributes: { type: 'media' } });
 
-        // Success React
-        await sock.sendMessage(chatId, { react: { text: '✅', key: message.key } });
-        return sock.sendMessage(chatId, {
-            text: '✅ ᴡᴀʟʟᴘᴀᴘᴇʀ sᴇᴛ ғᴏʀ ᴇᴠᴇʀʏᴏɴᴇ ɪɴ ᴛʜɪs ᴄʜᴀᴛ.',
-            ...channelInfo
-        }, { quoted: message });
+        // Success
+        await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
+        return reply('✅ ᴡᴀʟʟᴘᴀᴘᴇʀ sᴇᴛ ғᴏʀ ᴇᴠᴇʀʏᴏɴᴇ ɪɴ ᴛʜɪs ᴄʜᴀᴛ.');
 
     } catch (error) {
         console.error('Wallpaper error:', error);
-        await sock.sendMessage(chatId, { react: { text: '❌', key: message.key } }).catch(() => {});
-        return sock.sendMessage(chatId, {
-            text: `❌ ᴡᴀʟʟᴘᴀᴘᴇʀ ғᴀɪʟᴇᴅ: ${String(error.message || error).slice(0, 100)}`,
-            ...channelInfo
-        }, { quoted: message });
+        await sock.sendMessage(from, { react: { text: '❌', key: msg.key } }).catch(() => {});
+        return reply(`❌ ᴡᴀʟʟᴘᴀᴘᴇʀ ғᴀɪʟᴇᴅ: ${String(error.message || error).slice(0, 100)}`);
     }
 }
 
