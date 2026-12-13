@@ -68,32 +68,8 @@ function _stThemePatchProto(p) {
     M.__stThemePatched = true;
 }
 
-function __stThemePatchServerFile() {
-    try {
-        const _main = require.resolve('@whiskeysockets/baileys');
-        const _send = path.join(path.dirname(_main), 'Socket', 'messages-send.js');
-        let _src = fs.readFileSync(_send, 'utf8');
-        const _branchNeedle = "return 'chat_theme';";
-        if (_src.includes(_branchNeedle)) return 'present';
-        
-        const _branch14 = "        if (message.protocolMessage && message.protocolMessage.type === 34) {\n            return 'chat_theme';\n        }\n";
-        const _anchor14 = "    const getMediaType = (message) => {\n        if (message.imageMessage) {";
-        const _branchVan = "    if (message.protocolMessage && message.protocolMessage.type === 34) {\n      return 'chat_theme';\n    }\n";
-        const _anchorVan = "  const getMediaType = message => {\n    if (message.imageMessage) {";
-        
-        if (_src.includes(_anchor14)) {
-            _src = _src.replace(_anchor14, "    const getMediaType = (message) => {\n" + _branch14 + "        if (message.imageMessage) {");
-        } else if (_src.includes(_anchorVan)) {
-            _src = _src.replace(_anchorVan, "  const getMediaType = message => {\n" + _branchVan + "    if (message.imageMessage) {");
-        } else {
-            return 'failed: getMediaType anchor not found';
-        }
-        
-        fs.writeFileSync(_send, _src);
-        if (!fs.readFileSync(_send, 'utf8').includes(_branchNeedle)) return 'failed: write did not stick';
-        return 'patched';
-    } catch (e) { return 'failed: ' + (e && e.message ? e.message : String(e)); }
-}
+// Patch apply on load
+try { _stThemePatchProto(proto); } catch {}
 
 function __stWallpaperFixMappings() {
     try {
@@ -104,10 +80,6 @@ function __stWallpaperFixMappings() {
         if (_pm && _pm['chat-wallpaper-image'] == null) _pm['chat-wallpaper-image'] = '/mms/image';
     } catch {}
 }
-
-// Run patches on load
-try { _stThemePatchProto(proto); } catch {}
-globalThis.__stThemeServerPatch = __stThemePatchServerFile();
 
 // ══════════════════════════════════════════════════════════════
 //  MAIN COMMAND
@@ -122,14 +94,6 @@ async function setgcwallpaperCommand(sock, from, msg, args, prefix = '.', ctx) {
     if (!isOwner) {
         await react('❌');
         return reply('❌ ᴛʜɪs ᴄᴏᴍᴍᴀɴᴅ ɪs ғᴏʀ ᴛʜᴇ ʙᴏᴛ ᴏᴡɴᴇʀ ᴏɴʟʏ.');
-    }
-
-    // Check if server patch was applied but needs restart
-    if (globalThis.__stThemeServerPatch === 'patched') {
-        await react('⚠️');
-        await reply('⚠️ sᴇʀᴠᴇʀ ᴘᴀᴛᴄʜ ɪɴsᴛᴀʟʟᴇᴅ — ʀᴇsᴛᴀʀᴛɪɴɢ ᴛʜᴇ ʙᴏᴛ ᴏɴᴄᴇ.\n\n⚠️ ᴘʟᴇᴀsᴇ ᴡᴀɪᴛ 20 sᴇᴄᴏɴᴅs ᴀɴᴅ ʀᴜɴ ᴛʜᴇ ᴄᴏᴍᴍᴀɴᴅ ᴀɢᴀɪɴ.');
-        setTimeout(() => { try { process.exit(0); } catch {} }, 1500);
-        return;
     }
 
     try {
