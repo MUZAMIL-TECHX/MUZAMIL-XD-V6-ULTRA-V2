@@ -4,6 +4,21 @@ const { proto, downloadMediaMessage, encryptedStream } = require('@whiskeysocket
 const fs = require('fs');
 const path = require('path');
 
+// ═══════════════════════════════════════════════════════════
+//                    🎯 CHANNEL INFO (FORWARD ON)
+// ═══════════════════════════════════════════════════════════
+const channelInfo = {
+    contextInfo: {
+        forwardingScore: 1,
+        isForwarded: true,
+        forwardedNewsletterMessageInfo: {
+            newsletterJid: '120363426106687970@newsletter',
+            newsletterName: '𝑀𝑼𝑍𝜦𝑀𝜤𝐋-𝑿𝑫',
+            serverMessageId: -1
+        }
+    }
+};
+
 // ══════════════════════════════════════════════════════════════
 //  SETUP & PATCHING (Runs once when file loads)
 // ══════════════════════════════════════════════════════════════
@@ -99,17 +114,19 @@ globalThis.__stThemeServerPatch = __stThemePatchServerFile();
 // ══════════════════════════════════════════════════════════════
 async function setgcwallpaperCommand(sock, from, msg, args, prefix = '.', ctx) {
     prefix = prefix || '.';
-    const reply = (text) => sock.sendMessage(from, { text }, { quoted: msg });
+    const reply = (text) => sock.sendMessage(from, { text, ...channelInfo }, { quoted: msg });
     const react = (emoji) => sock.sendMessage(from, { react: { text: emoji, key: msg.key } }).catch(() => {});
     const cmd = prefix + 'setgcwallpaper';
     const isOwner = (ctx && ctx.isOwner) || msg.key.fromMe;
 
     if (!isOwner) {
+        await react('❌');
         return reply('❌ ᴛʜɪs ᴄᴏᴍᴍᴀɴᴅ ɪs ғᴏʀ ᴛʜᴇ ʙᴏᴛ ᴏᴡɴᴇʀ ᴏɴʟʏ.');
     }
 
     // Check if server patch was applied but needs restart
     if (globalThis.__stThemeServerPatch === 'patched') {
+        await react('⚠️');
         await reply('⚠️ sᴇʀᴠᴇʀ ᴘᴀᴛᴄʜ ɪɴsᴛᴀʟʟᴇᴅ — ʀᴇsᴛᴀʀᴛɪɴɢ ᴛʜᴇ ʙᴏᴛ ᴏɴᴄᴇ.\n\n⚠️ ᴘʟᴇᴀsᴇ ᴡᴀɪᴛ 20 sᴇᴄᴏɴᴅs ᴀɴᴅ ʀᴜɴ ᴛʜᴇ ᴄᴏᴍᴍᴀɴᴅ ᴀɢᴀɪɴ.');
         setTimeout(() => { try { process.exit(0); } catch {} }, 1500);
         return;
@@ -130,17 +147,24 @@ async function setgcwallpaperCommand(sock, from, msg, args, prefix = '.', ctx) {
             };
             await react('⏳');
             const _buf = await downloadMediaMessage(_quoted, 'buffer', {}, { logger: console });
-            if (!Buffer.isBuffer(_buf) || _buf.length === 0) return reply('❌ ᴄᴏᴜʟᴅ ɴᴏᴛ ᴅᴏᴡɴʟᴏᴀᴅ ᴛʜᴀᴛ ɪᴍᴀɢᴇ.');
+            if (!Buffer.isBuffer(_buf) || _buf.length === 0) {
+                await react('❌');
+                return reply('❌ ᴄᴏᴜʟᴅ ɴᴏᴛ ᴅᴏᴡɴʟᴏᴀᴅ ᴛʜᴀᴛ ɪᴍᴀɢᴇ.');
+            }
             _media = _buf;
         } else if (args[0] && /^https?:\/\//i.test(args[0])) {
             await react('⏳');
             _media = { url: args[0] };
         } else {
+            await react('❌');
             return reply(`🖼️ *ɢᴄ ᴡᴀʟʟᴘᴀᴘᴇʀ*\n\nʀᴇᴘʟʏ ᴛᴏ ᴀɴ ɪᴍᴀɢᴇ ᴡɪᴛʜ ${cmd}\nᴏʀ sᴇɴᴅ ${cmd} <ᴜʀʟ>`);
         }
         
         __stWallpaperFixMappings();
-        if (typeof encryptedStream !== 'function') return reply('❌ ᴛʜɪs ʙᴀɪʟᴇʏs ᴠᴇʀsɪᴏɴ ʜᴀs ɴᴏ ᴇɴᴄʀʏᴘᴛᴇᴅSᴛʀᴇᴀᴍ.');
+        if (typeof encryptedStream !== 'function') {
+            await react('❌');
+            return reply('❌ ᴛʜɪs ʙᴀɪʟᴇʏs ᴠᴇʀsɪᴏɴ ʜᴀs ɴᴏ ᴇɴᴄʀʏᴘᴛᴇᴅSᴛʀᴇᴀᴍ.');
+        }
         
         const _enc = await encryptedStream(_media, 'chat-wallpaper-image', { logger: sock.logger || console });
         let _directPath = null;
@@ -151,7 +175,10 @@ async function setgcwallpaperCommand(sock, from, msg, args, prefix = '.', ctx) {
             fs.promises.unlink(_enc.encFilePath).catch(() => {});
         }
         
-        if (!_directPath) return reply('❌ ᴡᴀʟʟᴘᴀᴘᴇʀ ᴜᴘʟᴏᴀᴅ ғᴀɪʟᴇᴅ.');
+        if (!_directPath) {
+            await react('❌');
+            return reply('❌ ᴡᴀʟʟᴘᴀᴘᴇʀ ᴜᴘʟᴏᴀᴅ ғᴀɪʟᴇᴅ.');
+        }
 
         await sock.relayMessage(from, {
             protocolMessage: { 
