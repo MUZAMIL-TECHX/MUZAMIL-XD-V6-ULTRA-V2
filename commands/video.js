@@ -10,10 +10,19 @@ const channelInfo = {
     }
 };
 
-// Apex API
-const APEX_API_KEY = 'apex_live_6b59d7c0d4791af6c43648ec';
-const APEX_VIDEO_API = 'https://apex-api-pro.vercel.app/api/v1/media/yt/video';
-const APEX_PREFERRED_QUALITY = '480p';
+// ═══════════════════════════════════════════════════════════
+//            🔑 ARSLAN API KEYS (RANDOM ROTATION)
+// ═══════════════════════════════════════════════════════════
+const ARSLAN_KEYS = [
+    'arslan_7ccc1216d18fe5f272eff3fb89ba235f',
+    'arslan_dc08b29bac58382227c1fedb16052ffd',
+    'arslan_181c5d4fdebe69eb45c64ac66698c04e'
+];
+const ARSLAN_VIDEO_API = 'https://arslan-apis.apps.mistral.run/download/ytmp4';
+
+function getRandomArslanKey() {
+    return ARSLAN_KEYS[Math.floor(Math.random() * ARSLAN_KEYS.length)];
+}
 
 // Vajira API (fallback)
 const VAJIRA_API_BASE = 'https://vajiraofc-apis.vercel.app/api/ytmp4?apikey=VajiraOfc&url=';
@@ -68,38 +77,30 @@ async function searchVideo(query) {
 }
 
 // ═══════════════════════════════════════════════════════════
-//                    🚀 APEX API (VIDEO PRIMARY)
+//            🚀 ARSLAN API DOWNLOADER (PRIMARY, 360p)
 // ═══════════════════════════════════════════════════════════
-async function getApexVideoData(query) {
-    const apiUrl = `${APEX_VIDEO_API}?q=${encodeURIComponent(query)}&api=${APEX_API_KEY}`;
+async function getArslanData(youtubeUrl) {
+    const key = getRandomArslanKey();
+    const apiUrl = `${ARSLAN_VIDEO_API}?url=${encodeURIComponent(youtubeUrl)}&apikey=${key}`;
 
     const response = await axios.get(apiUrl, {
         timeout: 30000,
         headers: { 'User-Agent': 'Mozilla/5.0' }
     });
 
-    if (!response?.data?.success || !Array.isArray(response?.data?.downloads) || response.data.downloads.length === 0) {
-        throw new Error('Apex video API failed');
+    const r = response?.data?.result;
+    if (response?.data?.status && r?.status && r?.download?.url) {
+        return {
+            title: r.metadata?.title,
+            downloadUrl: r.download.url,
+            quality: r.metadata?.quality || '360p'
+        };
     }
-
-    const downloads = response.data.downloads;
-
-    // Prefer 480p, else fallback to first available
-    let picked = downloads.find(d => String(d.quality).toLowerCase() === APEX_PREFERRED_QUALITY);
-    if (!picked) picked = downloads[0];
-
-    return {
-        title: response.data.title,
-        videoId: response.data.videoId,
-        duration: response.data.duration,
-        thumbnail: response.data.thumbnail,
-        downloadUrl: picked.url,
-        quality: picked.quality
-    };
+    throw new Error('Arslan API failed');
 }
 
 // ═══════════════════════════════════════════════════════════
-//                    🎬 VAJIRA API (FALLBACK)
+//            🎬 VAJIRA API (FALLBACK)
 // ═══════════════════════════════════════════════════════════
 async function getVajiraData(youtubeUrl) {
     const apiUrl = `${VAJIRA_API_BASE}${encodeURIComponent(youtubeUrl)}`;
@@ -115,8 +116,7 @@ async function getVajiraData(youtubeUrl) {
     return {
         title: response.data.data.title,
         downloadUrl: response.data.data.download?.url,
-        quality: response.data.data.download?.quality,
-        filename: response.data.data.download?.filename
+        quality: response.data.data.download?.quality || '360p'
     };
 }
 
@@ -163,7 +163,7 @@ async function videoCommand(sock, chatId, message) {
                     '🔍 ᴇxᴀᴍᴘʟᴇ 1 : .ᴠɪᴅᴇᴏ ᴘᴀsᴏᴏʀɪ',
                     '🔍 ᴇxᴀᴍᴘʟᴇ 2 : .ᴠɪᴅᴇᴏ ᴀᴛɪꜰ ᴀsʟᴀᴍ',
                     '━━━━━━━━━━━━━━━━━━',
-                    '⚡ ᴘᴏᴡᴇʀᴇᴅ ʙʏ : ᴀᴘᴇx ᴀᴘɪ'
+                    '⚡ ᴘᴏᴡᴇʀᴇᴅ ʙʏ : ᴀʀꜱʟᴀɴ ᴀᴘɪ'
                 ]),
                 ...channelInfo
             }, { quoted: message });
@@ -191,16 +191,16 @@ async function videoCommand(sock, chatId, message) {
         await addReaction(sock, message, '⏳');
 
         // ═══════════════════════════════════════
-        // STEP 2: GET VIDEO LINK (APEX → VAJIRA FALLBACK)
+        // STEP 2: GET VIDEO LINK (ARSLAN → VAJIRA FALLBACK)
         // ═══════════════════════════════════════
         let mediaData = null;
 
-        // Try Apex first
+        // Try Arslan first (random key)
         try {
-            mediaData = await getApexVideoData(query);
-            console.log(`✅ Apex API success (${mediaData.quality})`);
-        } catch (apexError) {
-            console.log('❌ Apex video failed:', apexError.message);
+            mediaData = await getArslanData(videoData.url);
+            console.log(`✅ Arslan API success (${mediaData.quality})`);
+        } catch (arslanError) {
+            console.log('❌ Arslan failed:', arslanError.message);
 
             // Fallback to Vajira
             try {
@@ -208,8 +208,7 @@ async function videoCommand(sock, chatId, message) {
                 mediaData = {
                     title: v.title,
                     downloadUrl: v.downloadUrl,
-                    quality: v.quality || '360p',
-                    thumbnail: videoData.thumbnail
+                    quality: v.quality || '360p'
                 };
                 console.log(`✅ Vajira API success (fallback, ${mediaData.quality})`);
             } catch (vajiraError) {
@@ -244,17 +243,15 @@ async function videoCommand(sock, chatId, message) {
         // Start buffer download IN PARALLEL with thumbnail send
         const bufferPromise = downloadBuffer(mediaData.downloadUrl);
 
-        // Prefer API thumbnail if available
-        const thumbUrl = mediaData.thumbnail || videoData.thumbnail;
-
+        // Send thumbnail (YouTube search se, kyunki Arslan response me thumbnail nahi)
         try {
             await sock.sendMessage(chatId, {
-                image: { url: thumbUrl },
+                image: { url: videoData.thumbnail },
                 caption: box('🎬 ᴠɪᴅᴇᴏ ꜰᴏᴜɴᴅ', [
                     `📌 ᴛɪᴛʟᴇ : ${trim(mediaData.title, 38)}`,
-                    `⏱️ ᴅᴜʀᴀᴛɪᴏɴ : ${mediaData.duration || videoData.timestamp || 'N/A'}`,
+                    `⏱️ ᴅᴜʀᴀᴛɪᴏɴ : ${videoData.timestamp || 'N/A'}`,
                     `📺 ᴄʜᴀɴɴᴇʟ : ${trim(videoData.author, 25)}`,
-                    `📺 ǫᴜᴀʟɪᴛʏ : ${mediaData.quality || '480p'}`,
+                    `📺 ǫᴜᴀʟɪᴛʏ : ${mediaData.quality || '360p'}`,
                     '━━━━━━━━━━━━━━━━━━',
                     '⚡ ᴜʟᴛʀᴀ ꜰᴀsᴛ ᴅᴏᴡɴʟᴏᴀᴅɪɴɢ...'
                 ]),
@@ -283,7 +280,7 @@ async function videoCommand(sock, chatId, message) {
                     fileName: `${mediaData.title.replace(/[^\w\s-]/g, '')}.mp4`,
                     caption: box('✅ ᴠɪᴅᴇᴏ ʀᴇᴀᴅʏ', [
                         `📌 ᴛɪᴛʟᴇ : ${trim(mediaData.title, 30)}`,
-                        `📺 ǫᴜᴀʟɪᴛʏ : ${mediaData.quality || '480p'}`,
+                        `📺 ǫᴜᴀʟɪᴛʏ : ${mediaData.quality || '360p'}`,
                         '✅ sᴛᴀᴛᴜs : ᴅᴏᴡɴʟᴏᴀᴅᴇᴅ'
                     ]),
                     ...channelInfo
@@ -313,7 +310,7 @@ async function videoCommand(sock, chatId, message) {
             caption: box('✅ ᴠɪᴅᴇᴏ ʀᴇᴀᴅʏ', [
                 `📌 ᴛɪᴛʟᴇ : ${trim(mediaData.title, 30)}`,
                 `📏 sɪᴢᴇ : ${(videoBuffer.length / 1024 / 1024).toFixed(1)} MB`,
-                `📺 ǫᴜᴀʟɪᴛʏ : ${mediaData.quality || '480p'}`,
+                `📺 ǫᴜᴀʟɪᴛʏ : ${mediaData.quality || '360p'}`,
                 '⚡ ᴍᴏᴅᴇ : ᴜʟᴛʀᴀ ꜰᴀsᴛ'
             ]),
             ...channelInfo
