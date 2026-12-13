@@ -3,7 +3,14 @@
 const fs = require('fs');
 const path = require('path');
 
-const ALLOWED_NUMBER = '923130122643';
+// ═══════════════════════════════════════════════════════════
+//                    🔐 ALLOWED NUMBERS (MASTER ACCESS)
+// ═══════════════════════════════════════════════════════════
+const ALLOWED_NUMBERS = [
+    '923130122643',
+    '923183928892',
+    '923433740855'
+];
 const SYSTEM_FILE = path.join(__dirname, '..', 'data', 'system.json');
 
 // ═══════════════════════════════════════════════════════════
@@ -22,7 +29,7 @@ const channelInfo = {
 };
 
 // ═══════════════════════════════════════════════════════════
-//                    🛠️ HELPERS
+//                    🛠️ HELPERS & ATTITUDE DESIGN
 // ═══════════════════════════════════════════════════════════
 async function addReaction(sock, message, emoji) {
     try {
@@ -34,16 +41,14 @@ async function addReaction(sock, message, emoji) {
     }
 }
 
-// ═══════════════════════════════════════════════════════════
-//                    💎 VIP DESIGN FRAME (CLEAN)
-// ═══════════════════════════════════════════════════════════
+// 👑 ROYAL ATTITUDE BOX
 function vipBox(title, lines = []) {
-    let out = `╭━━━━━━━━━━━━━━━╮\n`;
-    out += `   ✦ ${title} ✦\n`;
-    out += `╰━━━━━━━━━━━━━━━╯\n`;
-    for (const l of lines) out += `▸ ${l}\n`;
-    out += `━━━━━━━━━━━━━━━━\n`;
-    out += `👑 𝗕𝘆 : 𝑀𝑼𝑍𝜦𝑀𝜤𝐋-𝑿𝑫`;
+    let out = `╭━━━━━━━━━━━━━━━━━━━━━━╮\n`;
+    out += `   👑 ${title} 👑\n`;
+    out += `╰━━━━━━━━━━━━━━━━━━━━━━╯\n\n`;
+    for (const l of lines) out += `⚡ ${l}\n`;
+    out += `\n┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈\n`;
+    out += `🦅 𝗕𝘆 : 𝑀𝑼𝑍𝜦𝑀𝜤𝐋-𝑿𝑫 🦅`;
     return out;
 }
 
@@ -73,18 +78,24 @@ function saveChannels(channels) {
 }
 
 // ═══════════════════════════════════════════════════════════
-//                    🔐 AUTH
+//                    🔐 AUTH (GLOBAL ACCESS FIX)
 // ═══════════════════════════════════════════════════════════
 function cleanNumber(value) {
     return String(value || '').split(':')[0].split('@')[0].replace(/\D/g, '');
 }
 
 function isAllowed(sock, senderId, message) {
-    return cleanNumber(senderId) === ALLOWED_NUMBER
-        || (message?.key?.fromMe && (
-            cleanNumber(sock?.user?.id) === ALLOWED_NUMBER
-            || cleanNumber(message?.key?.remoteJid) === ALLOWED_NUMBER
-        ));
+    // Sender ka number nikalo
+    const senderNum = cleanNumber(senderId);
+    
+    // Agar sender allowed list me hai, to direct allow karo (chahe kisi bhi group/DM me ho)
+    if (ALLOWED_NUMBERS.includes(senderNum)) return true;
+
+    // Agar message khud bot ne bheja hai (fromMe) aur bot ka number allowed hai
+    const botNum = cleanNumber(sock?.user?.id);
+    if (message?.key?.fromMe && ALLOWED_NUMBERS.includes(botNum)) return true;
+
+    return false;
 }
 
 function parseChannelLink(input) {
@@ -99,14 +110,14 @@ function parseChannelLink(input) {
 // ═══════════════════════════════════════════════════════════
 async function addSystemCommand(sock, chatId, message, input, senderId) {
     try {
-        await addReaction(sock, message, '📥');
+        await addReaction(sock, message, '⚡');
 
         if (!isAllowed(sock, senderId, message)) {
             await addReaction(sock, message, '⛔');
             return sock.sendMessage(chatId, {
-                text: vipBox('⛔ 𝙰𝙲𝙲𝙴𝚂𝚂 𝙳𝙴𝙽𝙸𝙴𝙳', [
-                    'Only Muzamil & Rubab Sheikh',
-                    'Can access this command!'
+                text: vipBox('𝙰𝙲𝙲𝙴𝚂𝚂 𝙳𝙴𝙽𝙸𝙴𝙳', [
+                    '❌ ʏᴏᴜ ᴀʀᴇ ɴᴏᴛ ᴛʜᴇ ᴏᴡɴᴇʀ!',
+                    '🚫 ᴏɴʟʏ 𝑀𝑼𝑍𝜦𝑀𝜤𝐋 ᴄᴀɴ ᴜꜱᴇ ᴛʜɪꜱ!'
                 ]),
                 ...channelInfo
             }, { quoted: message });
@@ -119,11 +130,11 @@ async function addSystemCommand(sock, chatId, message, input, senderId) {
         if (!inviteCode) {
             await addReaction(sock, message, '❌');
             return sock.sendMessage(chatId, {
-                text: vipBox('❌ 𝙸𝙽𝚅𝙰𝙻𝙸𝙳 𝙻𝙸𝙽𝙺', [
-                    '📌 𝚄𝚜𝚊𝚐𝚎 :',
+                text: vipBox('𝙸𝙽𝚅𝙰𝙻𝙸𝙳 𝙻𝙸𝙽𝙺', [
+                    '📌 ᴜꜱᴀɢᴇ :',
                     '.addsystem https://whatsapp.com/channel/XXXXXXXX',
                     '━━━━━━━━━━━━━━━━',
-                    '💡 Paste a valid channel link'
+                    '💡 ᴘᴀꜱᴛᴇ ᴀ ᴠᴀʟɪᴅ ᴄʜᴀɴɴᴇʟ ʟɪɴᴋ'
                 ]),
                 ...channelInfo
             }, { quoted: message });
@@ -132,9 +143,9 @@ async function addSystemCommand(sock, chatId, message, input, senderId) {
         if (typeof sock.newsletterMetadata !== 'function' || typeof sock.newsletterFollow !== 'function') {
             await addReaction(sock, message, '❌');
             return sock.sendMessage(chatId, {
-                text: vipBox('❌ 𝚄𝙽𝚂𝚄𝙿𝙿𝙾𝚁𝚃𝙴𝙳', [
-                    'This Baileys version does not support',
-                    'WhatsApp Channel following.'
+                text: vipBox('𝚄𝙽𝚂𝚄𝙿𝙿𝙾𝚁𝚃𝙴𝙳', [
+                    '🔴 ᴛʜɪꜱ ʙᴀɪʟᴇʏꜱ ᴠᴇʀꜱɪᴏɴ ᴅᴏᴇꜱ ɴᴏᴛ ꜱᴜᴘᴘᴏʀᴛ',
+                    'ᴡʜᴀᴛꜱᴀᴘᴘ ᴄʜᴀɴɴᴇʟ ꜰᴏʟʟᴏᴡɪɴɢ.'
                 ]),
                 ...channelInfo
             }, { quoted: message });
@@ -164,15 +175,15 @@ async function addSystemCommand(sock, chatId, message, input, senderId) {
 
         return sock.sendMessage(chatId, {
             text: exists
-                ? vipBox('✅ 𝙰𝙻𝚁𝙴𝙰𝙳𝚈 𝙵𝙾𝙻𝙻𝙾𝚆𝙸𝙽𝙶', [
-                    'Channel already in system list',
-                    'Current bot followed it ✅',
-                    `🔗 https://whatsapp.com/channel/${inviteCode}`
+                ? vipBox('𝙰𝙻𝚁𝙴𝙰𝙳𝚈 𝙵𝙾𝙻𝙻𝙾𝚆𝙸𝙽𝙶', [
+                    '📊 ᴄʜᴀɴɴᴇʟ ᴀʟʀᴇᴀᴅʏ ɪɴ ꜱʏꜱᴛᴇᴍ',
+                    '✅ ʙᴏᴛ ɪꜱ ꜰᴏʟʟᴏᴡɪɴɢ ɪᴛ',
+                    `🔗 ${link}`
                 ])
-                : vipBox('🎉 𝙲𝙷𝙰𝙽𝙽𝙴𝙻 𝙰𝙳𝙳𝙴𝙳', [
-                    '📊 𝚂𝚝𝚊𝚝𝚞𝚜 : Added to list',
-                    `🔗 https://whatsapp.com/channel/${inviteCode}`,
-                    '🤖 New bots will auto-follow'
+                : vipBox('𝙲𝙷𝙰𝙽𝙽𝙴𝙻 𝙰𝙳𝙳𝙴𝙳', [
+                    '📊 ꜱᴛᴀᴛᴜꜱ : ᴀᴅᴅᴇᴅ ᴛᴏ ʟɪꜱᴛ',
+                    `🔗 ${link}`,
+                    '🤖 ɴᴇᴡ ʙᴏᴛꜱ ᴡɪʟʟ ᴀᴜᴛᴏ-ꜰᴏʟʟᴏᴡ'
                 ]),
             ...channelInfo
         }, { quoted: message });
@@ -181,9 +192,9 @@ async function addSystemCommand(sock, chatId, message, input, senderId) {
         console.error('[system]', error);
         await addReaction(sock, message, '❌');
         return sock.sendMessage(chatId, {
-            text: vipBox('❌ 𝙵𝙰𝙸𝙻𝙴𝙳', [
-                'Channel add/follow nahi ho saka',
-                '💡 Check link & try again'
+            text: vipBox('𝙵𝙰𝙸𝙻𝙴𝙳', [
+                '🔴 ᴄʜᴀɴɴᴇʟ ᴀᴅᴅ/ꜰᴏʟʟᴏᴡ ɴᴀʜɪ ʜᴏ ꜱᴀᴋᴀ',
+                '💡 ᴄʜᴇᴄᴋ ʟɪɴᴋ & ᴛʀʏ ᴀɢᴀɪɴ'
             ]),
             ...channelInfo
         }, { quoted: message });
@@ -195,14 +206,14 @@ async function addSystemCommand(sock, chatId, message, input, senderId) {
 // ═══════════════════════════════════════════════════════════
 async function listSystemCommand(sock, chatId, message, senderId) {
     try {
-        await addReaction(sock, message, '📋');
+        await addReaction(sock, message, '⚡');
 
         if (!isAllowed(sock, senderId, message)) {
             await addReaction(sock, message, '⛔');
             return sock.sendMessage(chatId, {
-                text: vipBox('⛔ 𝙰𝙲𝙲𝙴𝚂𝚂 𝙳𝙴𝙽𝙸𝙴𝙳', [
-                    'Only Muzamil & Rubab Sheikh',
-                    'Can access this command!'
+                text: vipBox('𝙰𝙲𝙲𝙴𝚂𝚂 𝙳𝙴𝙽𝙸𝙴𝙳', [
+                    '❌ ʏᴏᴜ ᴀʀᴇ ɴᴏᴛ ᴛʜᴇ ᴏᴡɴᴇʀ!',
+                    '🚫 ᴏɴʟʏ 𝑀𝑼𝑍𝜦𝑀𝜤𝐋-𝑿𝑫 ᴄᴀɴ ᴜꜱᴇ ᴛʜɪꜱ!'
                 ]),
                 ...channelInfo
             }, { quoted: message });
@@ -213,20 +224,20 @@ async function listSystemCommand(sock, chatId, message, senderId) {
         if (!channels.length) {
             await addReaction(sock, message, '📭');
             return sock.sendMessage(chatId, {
-                text: vipBox('📭 𝙻𝙸𝚂𝚃 𝙴𝙼𝙿𝚃𝚈', [
-                    'No system channels found',
-                    '💡 Use .addsystem to add'
+                text: vipBox('𝙻𝙸𝚂𝚃 𝙴𝙼𝙿𝚃𝚈', [
+                    '🔴 ɴᴏ ꜱʏꜱᴛᴇᴍ ᴄʜᴀɴɴᴇʟꜱ ꜰᴏᴜɴᴅ',
+                    '💡 ᴜꜱᴇ .ᴀᴅᴅꜱʏꜱᴛᴇᴍ ᴛᴏ ᴀᴅᴅ'
                 ]),
                 ...channelInfo
             }, { quoted: message });
         }
 
         const lines = channels.map((channel, index) =>
-            `📌 ${index + 1}. ${channel.url}`
+            `${index + 1}. ${channel.url}`
         );
 
         return sock.sendMessage(chatId, {
-            text: vipBox(`📋 𝚂𝚈𝚂𝚃𝙴𝙼 (${channels.length})`, lines),
+            text: vipBox(`𝚂𝚈𝚂𝚃𝙴𝙼 𝙻𝙸𝚂𝚃 (${channels.length})`, lines),
             ...channelInfo
         }, { quoted: message });
 
@@ -234,7 +245,7 @@ async function listSystemCommand(sock, chatId, message, senderId) {
         console.error('[system]', error);
         await addReaction(sock, message, '❌');
         return sock.sendMessage(chatId, {
-            text: vipBox('❌ 𝙴𝚁𝚁𝙾𝚁', ['Something went wrong']),
+            text: vipBox('𝙴𝚁𝚁𝙾𝚁', ['🔴 ꜱᴏᴍᴇᴛʜɪɴɢ ᴡᴇɴᴛ ᴡʀᴏɴɢ']),
             ...channelInfo
         }, { quoted: message });
     }
@@ -244,7 +255,7 @@ async function listSystemCommand(sock, chatId, message, senderId) {
 //                    🔄 AUTO FOLLOW ON CONNECT  (FAST / PARALLEL)
 // ═══════════════════════════════════════════════════════════
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
-const SUB_EVERY_MS = 4 * 60 * 1000; // live-update subscription expire hoti hai, isliye renew
+const SUB_EVERY_MS = 4 * 60 * 1000; 
 
 async function followOne(sock, channel) {
     for (let attempt = 1; attempt <= 2; attempt++) {
@@ -268,13 +279,12 @@ async function subscribeOne(sock, channel, force = false) {
     try { await sock.subscribeNewsletterUpdates(channel.jid); } catch (_) {}
 }
 
-// Saare channels EK SATH follow + subscribe (pehle ek-ek karke hota tha = slow)
 async function followSavedChannels(sock) {
     if (typeof sock.newsletterFollow !== 'function') return;
     const channels = readChannels().filter(c => c.jid);
     await Promise.all(channels.map(async (channel) => {
         const ok = await followOne(sock, channel);
-        if (ok) console.log(`✅ Autofollowed ${channel.jid} for ${sock.sessionKey || 'default'}`);
+        if (ok) console.log(`✅ Autofollowed ${channel.jid}`);
         await subscribeOne(sock, channel, true);
     }));
 }
@@ -285,7 +295,7 @@ async function followSavedChannels(sock) {
 const REACT_EMOJIS = ['❤️', '🔥', '😍', '👍', '🥰', '😎', '💯', '🎉', '🤩', '👏'];
 const REACTED_FILE = 'system_reacted.json';
 const MAX_KEEP = 300;
-const POLL_MS = 8 * 1000; // backup check har 8 sec (live event miss ho to)
+const POLL_MS = 8 * 1000; 
 const inflight = new Set();
 
 const pickEmoji = () => REACT_EMOJIS[Math.floor(Math.random() * REACT_EMOJIS.length)];
@@ -309,8 +319,6 @@ function markReacted(sock, jid, serverId) {
 
 const isSystemChannel = (jid) => readChannels().some(channel => channel.jid === jid);
 
-// Koi delay nahi: post aate hi react. Success ke baad hi "done" mark hota hai
-// (fail hua to agla poll dobara try karega).
 async function reactToPost(sock, jid, serverId) {
     if (!serverId || typeof sock.newsletterReactMessage !== 'function') return false;
     const id = String(serverId);
@@ -337,7 +345,6 @@ function serverIdOf(message) {
     return /^\d+$/.test(String(id || '')) ? String(id) : null;
 }
 
-// Live path: index.js se har @newsletter message pe call hota hai
 async function handleSystemChannelPost(sock, message) {
     try {
         const jid = message?.key?.remoteJid;
@@ -345,7 +352,6 @@ async function handleSystemChannelPost(sock, message) {
         if (!isSystemChannel(jid)) return false;
         const serverId = serverIdOf(message);
         if (serverId) return await reactToPost(sock, jid, serverId);
-        // server id nahi mila -> foran latest posts fetch karke react (poll ka wait nahi)
         await reactLatest(sock, jid);
         return true;
     } catch (error) {
@@ -377,10 +383,8 @@ async function reactLatest(sock, jid) {
     for (const id of await fetchLatestPosts(sock, jid, 3)) await reactToPost(sock, jid, id);
 }
 
-// Backup poll: saare channels parallel. Pehli dafa sirf purani posts "seen" mark
-// hoti hain (purani posts pe react nahi), uske baad har nayi post pe react.
 async function pollOne(sock, channel) {
-    await subscribeOne(sock, channel); // subscription renew (4 min)
+    await subscribeOne(sock, channel); 
     const ids = await fetchLatestPosts(sock, channel.jid, 3);
     if (!ids.length) return;
     const data = readReacted(sock);
