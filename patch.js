@@ -3,40 +3,38 @@ const path = require('path');
 
 function patchBaileysServer() {
     try {
-        const main = require.resolve('@whiskeysockets/baileys');
-        const sendFile = path.join(path.dirname(main), 'Socket', 'messages-send.js');
+        const _main = require.resolve('@whiskeysockets/baileys');
+        const _send = path.join(path.dirname(_main), 'Socket', 'messages-send.js');
         
-        if (!fs.existsSync(sendFile)) return;
+        if (!fs.existsSync(_send)) return;
 
-        let src = fs.readFileSync(sendFile, 'utf8');
-        const branchNeedle = "return 'chat_theme';";
+        let _src = fs.readFileSync(_send, 'utf8');
+        const _branchNeedle = "return 'chat_theme';";
         
-        // Agar pehle se patch laga hua hai to kuch mat karo
-        if (src.includes(branchNeedle)) {
-            console.log('✅ Baileys Wallpaper Patch: Already applied.');
+        if (_src.includes(_branchNeedle)) {
+            console.log('✅ Baileys Chat Theme Patch: Already applied.');
             return;
         }
-
-        const branch14 = "        if (message.protocolMessage && message.protocolMessage.type === 34) {\n            return 'chat_theme';\n        }\n";
-        const anchor14 = "    const getMediaType = (message) => {\n        if (message.imageMessage) {";
-        const branchVan = "    if (message.protocolMessage && message.protocolMessage.type === 34) {\n      return 'chat_theme';\n    }\n";
-        const anchorVan = "  const getMediaType = message => {\n    if (message.imageMessage) {";
-
-        if (src.includes(anchor14)) {
-            src = src.replace(anchor14, "    const getMediaType = (message) => {\n" + branch14 + "        if (message.imageMessage) {");
-        } else if (src.includes(anchorVan)) {
-            src = src.replace(anchorVan, "  const getMediaType = message => {\n" + branchVan + "    if (message.imageMessage) {");
+        
+        const _branch14 = "        if (message.protocolMessage && message.protocolMessage.type === 34) {\n            return 'chat_theme';\n        }\n";
+        const _anchor14 = "    const getMediaType = (message) => {\n        if (message.imageMessage) {";
+        const _branchVan = "    if (message.protocolMessage && message.protocolMessage.type === 34) {\n      return 'chat_theme';\n    }\n";
+        const _anchorVan = "  const getMediaType = message => {\n    if (message.imageMessage) {";
+        
+        if (_src.includes(_anchor14)) {
+            _src = _src.replace(_anchor14, "    const getMediaType = (message) => {\n" + _branch14 + "        if (message.imageMessage) {");
+        } else if (_src.includes(_anchorVan)) {
+            _src = _src.replace(_anchorVan, "  const getMediaType = message => {\n" + _branchVan + "    if (message.imageMessage) {");
         } else {
-            console.log('⚠️ Baileys Wallpaper Patch: Anchor not found (Version changed?)');
+            console.log('⚠️ Baileys Chat Theme Patch: getMediaType anchor not found.');
             return;
         }
-
-        fs.writeFileSync(sendFile, src);
-        console.log('✅ Baileys Wallpaper Patch: Successfully applied on startup!');
-    } catch (e) {
-        console.error('❌ Patch error:', e.message);
+        
+        fs.writeFileSync(_send, _src);
+        console.log('✅ Baileys Chat Theme Patch: Successfully applied on startup!');
+    } catch (e) { 
+        console.error('❌ Patch error:', e.message); 
     }
 }
 
-// Run the patch
 patchBaileysServer();
