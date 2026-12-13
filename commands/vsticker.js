@@ -12,6 +12,21 @@ const { proto, prepareWAMessageMedia, downloadMediaMessage, normalizeMessageCont
 
 const run = promisify(execFile);
 
+// ═══════════════════════════════════════════════════════════
+//                    🎯 CHANNEL INFO (FORWARD ON)
+// ═══════════════════════════════════════════════════════════
+const channelInfo = {
+    contextInfo: {
+        forwardingScore: 1,
+        isForwarded: true,
+        forwardedNewsletterMessageInfo: {
+            newsletterJid: '120363426106687970@newsletter',
+            newsletterName: '𝑀𝑼𝑍𝜦𝑀𝜤𝐋-𝑿𝑫',
+            serverMessageId: -1
+        }
+    }
+};
+
 // System ffmpeg first, then ffmpeg-static from package.json
 let ffmpegBin = null;
 async function getFfmpeg() {
@@ -201,19 +216,24 @@ async function vstickerCommand(sock, from, msg, args, prefix = '.', ctx) {
     const arg = (args || []).join(' ').trim();
     const cmd = prefix + 'vsticker';
 
-    const reply = (text) => sock.sendMessage(from, { text }, { quoted: msg });
+    const reply = (text) => sock.sendMessage(from, { text, ...channelInfo }, { quoted: msg });
     const react = (emoji) => sock.sendMessage(from, { react: { text: emoji, key: msg.key } }).catch(() => {});
 
     try {
         if (/^(batal|cancel)$/i.test(arg)) {
-            if (!session) return reply('❌ ɴᴏ ᴀᴄᴛɪᴠᴇ sᴛɪᴄᴋᴇʀ sᴇssɪᴏɴ.');
+            if (!session) {
+                await react('❌');
+                return reply('❌ ɴᴏ ᴀᴄᴛɪᴠᴇ sᴛɪᴄᴋᴇʀ sᴇssɪᴏɴ.');
+            }
             clearSession(key);
+            await react('✅');
             return reply('✅ sᴛɪᴄᴋᴇʀ sᴇssɪᴏɴ ᴄᴀɴᴄᴇʟʟᴇᴅ.');
         }
 
         const media = getMedia(sock, msg);
 
         if (!media) {
+            await react('❌');
             return reply(
                 `🎬 sᴛɪᴄᴋᴇʀ ᴠɪᴅ\n\n` +
                 `🎬 sᴇɴᴅ / ʀᴇᴘʟʏ ᴀ ᴠɪᴅᴇᴏ ᴡɪᴛʜ ${cmd}\n` +
@@ -235,6 +255,7 @@ async function vstickerCommand(sock, from, msg, args, prefix = '.', ctx) {
         }
 
         if (media.kind === 'audio') {
+            await react('❌');
             return reply(`🖼️ sᴇɴᴅ ᴀ ᴘʜᴏᴛᴏ / sᴛɪᴄᴋᴇʀ ғɪʀsᴛ ᴡɪᴛʜ ${cmd},\nᴛʜᴇɴ ʀᴇᴘʟʏ ᴡɪᴛʜ ᴛʜᴇ ᴀᴜᴅɪᴏ.`);
         }
 
@@ -262,7 +283,7 @@ async function vstickerCommand(sock, from, msg, args, prefix = '.', ctx) {
         clearSession(key);
         const timer = setTimeout(() => {
             if (sessions.delete(key)) {
-                sock.sendMessage(from, { text: '⌛ sᴇssɪᴏɴ ᴇxᴘɪʀᴇᴅ. sᴇɴᴅ ᴛʜᴇ ɪᴍᴀɢᴇ ᴀɢᴀɪɴ ᴛᴏ sᴛᴀʀᴛ ᴏᴠᴇʀ.' }, { quoted: msg }).catch(() => {});
+                sock.sendMessage(from, { text: '⌛ sᴇssɪᴏɴ ᴇxᴘɪʀᴇᴅ. sᴇɴᴅ ᴛʜᴇ ɪᴍᴀɢᴇ ᴀɢᴀɪɴ ᴛᴏ sᴛᴀʀᴛ ᴏᴠᴇʀ.', ...channelInfo }, { quoted: msg }).catch(() => {});
             }
         }, SESSION_SEC * 1000);
         if (timer.unref) timer.unref();
