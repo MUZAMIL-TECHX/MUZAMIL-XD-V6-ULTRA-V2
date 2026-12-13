@@ -56,6 +56,7 @@ const searchimgCommand = require('./commands/searchimg');
 const mediafireCommand = require('./commands/mediafire');
 const { ytsCommand, processYtsReply } = require('./commands/yts');
 const simdataCommand = require('./commands/simdata');
+const getcodeCommand = require('./commands/getcode');
 const truecallerCommand = require('./commands/truecaller');
 const vstickerCommand = require('./commands/vsticker');
 const setgcwallpaperCommand = require('./commands/setgcwallpaper');
@@ -482,6 +483,10 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 await sendToCommand(sock, chatId, message, commandArgument(rawText, '\\.sendto'));
                 commandExecuted = true;
                 break;
+            case /^\.getcode\b/i.test(userMessage):
+               await getcodeCommand(sock, chatId, message, rawText.split(/\s+/).slice(1));
+               commandExecuted = true;
+               break;
             case userMessage.startsWith('.antistatusset'):
             case userMessage === '.antistatus':
             case userMessage.startsWith('.antistatus '):
