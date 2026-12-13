@@ -1,5 +1,9 @@
 const axios = require('axios');
 const yts = require('yt-search');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const { pipeline } = require('stream/promises');
 
 // ═══════════════════════════════════════════════════════════
 //                    🎯 CHANNEL INFO (FORWARD ON)
@@ -42,7 +46,7 @@ async function addReaction(sock, message, emoji) {
             react: { text: emoji, key: message.key }
         });
     } catch (error) {
-        console.error('Reaction error:', error);
+        console.error('Reaction error:', error.message);
     }
 }
 
@@ -66,18 +70,14 @@ function trim(str, n) {
 // ═══════════════════════════════════════════════════════════
 async function searchDrama(query) {
     const hasDramaKeyword = /drama|episode|ep\s*\d+|serial|ost|full\s*episode/i.test(query);
-
-    let searchQuery = query;
-    if (!hasDramaKeyword) {
-        searchQuery = `${query} drama full episode`;
-    }
+    const searchQuery = hasDramaKeyword ? query : `${query} drama full episode`;
 
     const { videos } = await yts(searchQuery);
     if (!videos || videos.length === 0) throw new Error('No results');
 
     const v = videos[0];
     return {
-        title: v.title,
+        title: v.title || 'Unknown Drama',
         url: v.url,
         videoId: v.videoId,
         thumbnail: v.thumbnail,
@@ -90,7 +90,7 @@ async function searchDrama(query) {
 // ═══════════════════════════════════════════════════════════
 //            🚀 ARSLAN API DOWNLOADER (PRIMARY)
 // ═══════════════════════════════════════════════════════════
-async function getArslanData(youtubeUrl) {
+async function getArslanData(youtubeUrl, fallbackTitle) {
     const key = getRandomArslanKey();
     const apiUrl = `${ARSLAN_VIDEO_API}?url=${encodeURIComponent(youtubeUrl)}&apikey=${key}`;
 
@@ -101,9 +101,13 @@ async function getArslanData(youtubeUrl) {
 
     const r = response?.data?.result;
     if (response?.data?.status && r?.status && r?.download?.url) {
+        let directUrl = r.download.url;
+        if (!directUrl.includes('cms_redirect=yes')) {
+            directUrl += directUrl.includes('?') ? '&cms_redirect=yes' : '?cms_redirect=yes';
+        }
         return {
-            title: r.metadata?.title,
-            downloadUrl: r.download.url,
+            title: r.metadata?.title || r.title || fallbackTitle,
+            downloadUrl: directUrl,
             quality: r.metadata?.quality || '360p'
         };
     }
@@ -113,51 +117,66 @@ async function getArslanData(youtubeUrl) {
 // ═══════════════════════════════════════════════════════════
 //            🎬 VAJIRA API (FALLBACK)
 // ═══════════════════════════════════════════════════════════
-async function getVajiraData(youtubeUrl) {
+async function getVajiraData(youtubeUrl, fallbackTitle) {
     const apiUrl = `${VAJIRA_API_BASE}${encodeURIComponent(youtubeUrl)}`;
     const response = await axios.get(apiUrl, {
         timeout: 30000,
         headers: { 'User-Agent': 'Mozilla/5.0' }
     });
 
-    if (!response.data.success || !response.data.data) {
+    const data = response?.data?.data;
+    if (!response?.data?.success || !data?.download?.url) {
         throw new Error('Vajira API failed');
     }
 
     return {
-        title: response.data.data.title,
-        downloadUrl: response.data.data.download?.url,
-        quality: response.data.data.download?.quality || '360p'
+        title: data.title || fallbackTitle,
+        downloadUrl: data.download.url,
+        quality: data.download.quality || '360p'
     };
 }
 
 // ═══════════════════════════════════════════════════════════
-//                    📥 BUFFER DOWNLOAD (ULTRA FAST)
+//            📥 STREAM DOWNLOAD TO TEMP FILE
 // ═══════════════════════════════════════════════════════════
-async function downloadBuffer(url) {
+async function downloadToTempFile(url) {
+    const tempPath = path.join(os.tmpdir(), `drama_${Date.now()}_${Math.random().toString(36).slice(2)}.mp4`);
+
     const response = await axios.get(url, {
-        responseType: 'arraybuffer',
+        responseType: 'stream',
         timeout: 180000,
-        maxContentLength: Infinity,
-        maxBodyLength: Infinity,
-        decompress: false,
+        maxRedirects: 10,
         headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
             'Accept': 'video/mp4,video/*,*/*;q=0.8',
-            'Accept-Encoding': 'identity',
-            'Connection': 'keep-alive'
+            'Referer': 'https://www.youtube.com/',
+            'Origin': 'https://www.youtube.com'
         }
     });
 
-    const buffer = Buffer.from(response.data);
-    if (!buffer || buffer.length === 0) throw new Error('Empty buffer');
-    return buffer;
+    const contentType = (response.headers['content-type'] || '').toLowerCase();
+    if (contentType.includes('text/html') || contentType.includes('application/json')) {
+        response.data.destroy();
+        throw new Error(`Invalid content-type: ${contentType}`);
+    }
+
+    await pipeline(response.data, fs.createWriteStream(tempPath));
+
+    const stats = fs.statSync(tempPath);
+    if (!stats || stats.size < 10240) {
+        if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+        throw new Error('Downloaded file is empty or too small');
+    }
+
+    return { tempPath, sizeBytes: stats.size };
 }
 
 // ═══════════════════════════════════════════════════════════
 //                    🚀 MAIN DRAMA COMMAND
 // ═══════════════════════════════════════════════════════════
 async function dramaCommand(sock, chatId, message) {
+    let tempFilePath = null;
+
     try {
         await addReaction(sock, message, '📺');
 
@@ -194,9 +213,7 @@ async function dramaCommand(sock, chatId, message) {
             }, { quoted: message });
         }
 
-        // ═══════════════════════════════════════
         // STEP 1: SMART SEARCH
-        // ═══════════════════════════════════════
         await addReaction(sock, message, '🔍');
 
         let videoData;
@@ -215,23 +232,16 @@ async function dramaCommand(sock, chatId, message) {
 
         await addReaction(sock, message, '⏳');
 
-        // ═══════════════════════════════════════
         // STEP 2: GET VIDEO LINK (ARSLAN → VAJIRA)
-        // ═══════════════════════════════════════
         let mediaData = null;
 
         try {
-            mediaData = await getArslanData(videoData.url);
+            mediaData = await getArslanData(videoData.url, videoData.title);
             console.log(`✅ Arslan API success (${mediaData.quality})`);
         } catch (arslanError) {
             console.log('❌ Arslan failed:', arslanError.message);
             try {
-                const v = await getVajiraData(videoData.url);
-                mediaData = {
-                    title: v.title,
-                    downloadUrl: v.downloadUrl,
-                    quality: v.quality || '360p'
-                };
+                mediaData = await getVajiraData(videoData.url, videoData.title);
                 console.log(`✅ Vajira API success (fallback, ${mediaData.quality})`);
             } catch (vajiraError) {
                 console.log('❌ Vajira also failed:', vajiraError.message);
@@ -246,12 +256,7 @@ async function dramaCommand(sock, chatId, message) {
             }
         }
 
-        // ═══════════════════════════════════════
-        // STEP 3: THUMBNAIL + START DOWNLOAD
-        // ═══════════════════════════════════════
-        await addReaction(sock, message, '🖼️');
-
-        if (!mediaData.downloadUrl) {
+        if (!mediaData?.downloadUrl) {
             await addReaction(sock, message, '❌');
             return await sock.sendMessage(chatId, {
                 text: box('❌ ɴᴏ ᴠɪᴅᴇᴏ ᴜʀʟ', [
@@ -262,80 +267,66 @@ async function dramaCommand(sock, chatId, message) {
             }, { quoted: message });
         }
 
-        // Start buffer download in background
-        const bufferPromise = downloadBuffer(mediaData.downloadUrl);
+        const safeTitle = (mediaData.title || videoData.title || 'drama')
+            .replace(/[^\w\s-]/g, '')
+            .trim() || 'drama';
 
-        // Send thumbnail preview
-        try {
-            await sock.sendMessage(chatId, {
-                image: { url: videoData.thumbnail },
-                caption: box('📺 ᴅʀᴀᴍᴀ ꜰᴏᴜɴᴅ', [
-                    `📌 ᴛɪᴛʟᴇ : ${trim(mediaData.title, 38)}`,
-                    `⏱️ ᴅᴜʀᴀᴛɪᴏɴ : ${videoData.timestamp || 'N/A'}`,
-                    `📺 ᴄʜᴀɴɴᴇʟ : ${trim(videoData.author, 25)}`,
-                    `🎞️ ǫᴜᴀʟɪᴛʏ : ${mediaData.quality || '360p'}`,
-                    '━━━━━━━━━━━━━━━━━━',
-                    '⚡ ᴜʟᴛʀᴀ ꜰᴀꜱᴛ ᴅᴏᴡɴʟᴏᴀᴅɪɴɢ...'
-                ]),
-                ...channelInfo
-            }, { quoted: message });
-        } catch (thumbError) {
-            console.error('Thumbnail error:', thumbError.message);
-        }
+        // STEP 3: THUMBNAIL + START DOWNLOAD
+        await addReaction(sock, message, '🖼️');
 
-        // ═══════════════════════════════════════
-        // STEP 4: AWAIT BUFFER
-        // ═══════════════════════════════════════
-        await addReaction(sock, message, '📥');
+        const downloadPromise = downloadToTempFile(mediaData.downloadUrl);
 
-        let videoBuffer;
-        try {
-            videoBuffer = await bufferPromise;
-        } catch (bufferError) {
-            console.error('Buffer failed:', bufferError.message);
-
+        if (videoData.thumbnail) {
             try {
                 await sock.sendMessage(chatId, {
-                    video: { url: mediaData.downloadUrl },
-                    mimetype: 'video/mp4',
-                    fileName: `${mediaData.title.replace(/[^\w\s-]/g, '')}.mp4`,
-                    caption: box('✅ ᴅʀᴀᴍᴀ ʀᴇᴀᴅʏ', [
-                        `📌 ᴛɪᴛʟᴇ : ${trim(mediaData.title, 30)}`,
+                    image: { url: videoData.thumbnail },
+                    caption: box('📺 ᴅʀᴀᴍᴀ ꜰᴏᴜɴᴅ', [
+                        `📌 ᴛɪᴛʟᴇ : ${trim(mediaData.title, 38)}`,
+                        `⏱️ ᴅᴜʀᴀᴛɪᴏɴ : ${videoData.timestamp || 'N/A'}`,
+                        `📺 ᴄʜᴀɴɴᴇʟ : ${trim(videoData.author, 25)}`,
                         `🎞️ ǫᴜᴀʟɪᴛʏ : ${mediaData.quality || '360p'}`,
-                        '✅ sᴛᴀᴛᴜs : ᴅᴏᴡɴʟᴏᴀᴅᴇᴅ'
+                        '━━━━━━━━━━━━━━━━━━',
+                        '⚡ ᴜʟᴛʀᴀ ꜰᴀꜱᴛ ᴅᴏᴡɴʟᴏᴀᴅɪɴɢ...'
                     ]),
                     ...channelInfo
                 }, { quoted: message });
-
-                await addReaction(sock, message, '✅');
-                return;
-            } catch (urlError) {
-                await addReaction(sock, message, '❌');
-                return await sock.sendMessage(chatId, {
-                    text: box('❌ ꜰᴀɪʟᴇᴅ', [
-                        '🔴 ᴄᴏᴜʟᴅ ɴᴏᴛ ᴅᴏᴡɴʟᴏᴀᴅ',
-                        '💡 ᴛʀʏ ᴅɪꜰꜰᴇʀᴇɴᴛ ᴅʀᴀᴍᴀ'
-                    ]),
-                    ...channelInfo
-                }, { quoted: message });
+            } catch (thumbError) {
+                console.error('Thumbnail error:', thumbError.message);
             }
         }
 
-        // ═══════════════════════════════════════
-        // STEP 5: SEND VIDEO
-        // ═══════════════════════════════════════
-        await sock.sendMessage(chatId, {
-            video: videoBuffer,
-            mimetype: 'video/mp4',
-            fileName: `${mediaData.title.replace(/[^\w\s-]/g, '')}.mp4`,
-            caption: box('✅ ᴅʀᴀᴍᴀ ʀᴇᴀᴅʏ', [
-                `📌 ᴛɪᴛʟᴇ : ${trim(mediaData.title, 30)}`,
-                `📏 sɪᴢᴇ : ${(videoBuffer.length / 1024 / 1024).toFixed(1)} MB`,
-                `🎞️ ǫᴜᴀʟɪᴛʏ : ${mediaData.quality || '360p'}`,
-                '⚡ ᴍᴏᴅᴇ : ᴜʟᴛʀᴀ ꜰᴀꜱᴛ'
-            ]),
-            ...channelInfo
-        }, { quoted: message });
+        // STEP 4: AWAIT FILE DOWNLOAD
+        await addReaction(sock, message, '📥');
+
+        const downloaded = await downloadPromise;
+        tempFilePath = downloaded.tempPath;
+        const sizeMB = downloaded.sizeBytes / (1024 * 1024);
+
+        const captionText = box('✅ ᴅʀᴀᴍᴀ ʀᴇᴀᴅʏ', [
+            `📌 ᴛɪᴛʟᴇ : ${trim(mediaData.title, 30)}`,
+            `📏 sɪᴢᴇ : ${sizeMB.toFixed(1)} MB`,
+            `🎞️ ǫᴜᴀʟɪᴛʏ : ${mediaData.quality || '360p'}`,
+            `⚡ ᴍᴏᴅᴇ : ${sizeMB > 60 ? 'ᴅᴏᴄᴜᴍᴇɴᴛ (>60MB)' : 'ᴜʟᴛʀᴀ ꜰᴀꜱᴛ'}`
+        ]);
+
+        // STEP 5: SEND VIA BAILEYS (60MB+ as document so WhatsApp doesn't reject)
+        if (sizeMB > 60) {
+            await sock.sendMessage(chatId, {
+                document: { url: tempFilePath },
+                mimetype: 'video/mp4',
+                fileName: `${safeTitle}.mp4`,
+                caption: captionText,
+                ...channelInfo
+            }, { quoted: message });
+        } else {
+            await sock.sendMessage(chatId, {
+                video: { url: tempFilePath },
+                mimetype: 'video/mp4',
+                fileName: `${safeTitle}.mp4`,
+                caption: captionText,
+                ...channelInfo
+            }, { quoted: message });
+        }
 
         await addReaction(sock, message, '✅');
 
@@ -353,6 +344,12 @@ async function dramaCommand(sock, chatId, message) {
             ]),
             ...channelInfo
         }, { quoted: message });
+    } finally {
+        if (tempFilePath && fs.existsSync(tempFilePath)) {
+            fs.unlink(tempFilePath, (err) => {
+                if (err) console.error('Temp file cleanup error:', err.message);
+            });
+        }
     }
 }
 
